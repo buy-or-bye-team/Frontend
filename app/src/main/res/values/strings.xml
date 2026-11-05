@@ -1,3 +1,15 @@
 <resources>
     <string name="app_name">BuyOrBye</string>
+    <string name="login_tagline">Ask before you buy!</string>
+    <string name="email_label">Email</string>
+    <string name="email_placeholder">example@email.com</string>
+    <string name="password_label">Password</string>
+    <string name="password_placeholder">Enter your password</string>
+    <string name="login_action">Login</string>
+    <string name="sign_up_prompt">Don’t have an account?</string>
+    <string name="sign_up_action">Sign up</string>
+    <string name="google_login_action">Continue with Google</string>
+    <string name="show_password">Show password</string>
+    <string name="hide_password">Hide password</string>
+    <string name="buyorbye_wordmark_description">Buy or Bye</string>
 </resources>
