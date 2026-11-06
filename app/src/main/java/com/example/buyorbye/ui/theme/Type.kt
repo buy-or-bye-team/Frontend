@@ -14,6 +14,12 @@ val NotoSansKr = FontFamily(
     Font(R.font.noto_sans_kr_variable, FontWeight.Bold),
 )
 
+val Inter = FontFamily(
+    Font(R.font.inter_variable, FontWeight.Normal),
+    Font(R.font.inter_variable, FontWeight.Medium),
+    Font(R.font.inter_variable, FontWeight.Bold),
+)
+
 val Typography = Typography(
     bodyLarge = TextStyle(
         fontFamily = NotoSansKr,

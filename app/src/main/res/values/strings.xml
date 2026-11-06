@@ -12,4 +12,16 @@
     <string name="show_password">Show password</string>
     <string name="hide_password">Hide password</string>
     <string name="buyorbye_wordmark_description">Buy or Bye</string>
+    <string name="signup_title">Sign up</string>
+    <string name="back_action">Back</string>
+    <string name="profile_photo_description">Profile photo</string>
+    <string name="add_photo_action">Add photo</string>
+    <string name="nickname_label">Nickname</string>
+    <string name="nickname_placeholder">2-10 characters</string>
+    <string name="nickname_check_action">Check</string>
+    <string name="signup_password_placeholder">At least 8 characters</string>
+    <string name="confirm_password_label">Confirm password</string>
+    <string name="confirm_password_placeholder">Re-enter your password</string>
+    <string name="signup_tip">Earn points by voting and commenting, then post your own wish.</string>
+    <string name="create_account_action">Create account</string>
 </resources>
