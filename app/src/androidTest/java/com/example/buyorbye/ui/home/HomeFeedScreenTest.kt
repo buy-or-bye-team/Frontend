@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -64,6 +65,8 @@ class HomeFeedScreenTest {
         composeRule.onNodeWithText("Buy or Bye").assertIsDisplayed()
         composeRule.onNodeWithText("2 wishes").assertIsDisplayed()
         composeRule.onNodeWithText("AirPods Pro (2nd gen)").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("wish_unified_style", useUnmergedTree = true)
+            .assertCountEquals(2)
         composeRule.onNodeWithTag("scope_Public").assertIsSelected()
         composeRule.onNodeWithTag("new_wish").performClick()
         composeRule.runOnIdle { assertEquals(1, newClicks) }
@@ -71,6 +74,8 @@ class HomeFeedScreenTest {
         composeRule.onNodeWithTag("scope_Friends").performClick()
         composeRule.onNodeWithText("2 wishes").assertIsDisplayed()
         composeRule.onNodeWithText("Wireless headphones").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("wish_unified_style", useUnmergedTree = true)
+            .assertCountEquals(2)
         composeRule.onNodeWithTag("scope_Friends").assertIsSelected()
 
         composeRule.onNodeWithTag("category_row").performScrollToNode(hasText("Hobby"))

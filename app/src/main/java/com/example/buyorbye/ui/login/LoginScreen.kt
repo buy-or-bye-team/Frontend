@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -84,9 +85,9 @@ private val PrimaryBlack = Color(0xFF000000)
 private val InputBackground = Color(0xFFF9FAFB)
 private val BorderColor = Color(0xFFD1D5DB)
 private val PrimaryText = Color(0xFF111827)
-private val LabelColor = Color(0xFF374151)
-private val SecondaryText = Color(0xFF6B7280)
-private val PlaceholderColor = Color(0xFF9CA3AF)
+private val LabelColor = Color(0xFF1F2937)
+private val SecondaryText = Color(0xFF4B5563)
+private val PlaceholderColor = Color(0xFF6B7280)
 private val SignUpLink = Color(0xFF4F46E5)
 
 @Composable
@@ -160,7 +161,7 @@ fun LoginScreen(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxWidth()
-                .height(606.dp)
+                .heightIn(min = 606.dp)
                 .padding(horizontal = 24.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Bottom),
@@ -254,7 +255,7 @@ private fun LoginBranding() {
             color = SecondaryText,
             style = TextStyle(
                 fontFamily = NotoSansKr,
-                fontWeight = FontWeight.Normal,
+                fontWeight = FontWeight.Medium,
                 fontSize = 14.sp,
                 lineHeight = 17.sp,
             ),
@@ -287,7 +288,7 @@ private fun LoginTextField(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(63.dp),
+            .heightIn(min = 63.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
@@ -295,11 +296,10 @@ private fun LoginTextField(
             color = LabelColor,
             style = TextStyle(
                 fontFamily = NotoSansKr,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 fontSize = 12.sp,
                 lineHeight = 14.sp,
             ),
-            modifier = Modifier.height(14.dp),
         )
 
         BasicTextField(
@@ -315,7 +315,7 @@ private fun LoginTextField(
             textStyle = TextStyle(
                 color = PrimaryText,
                 fontFamily = NotoSansKr,
-                fontWeight = FontWeight.Normal,
+                fontWeight = FontWeight.Medium,
                 fontSize = 14.sp,
                 lineHeight = 17.sp,
             ),
@@ -446,7 +446,7 @@ private fun LoginButton(
             text = stringResource(R.string.login_action),
             style = TextStyle(
                 fontFamily = NotoSansKr,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 fontSize = 15.sp,
                 lineHeight = 18.sp,
             ),
@@ -459,14 +459,14 @@ private fun SignUpPrompt(onSignUpClick: () -> Unit) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.height(16.dp),
+        modifier = Modifier.heightIn(min = 16.dp),
     ) {
         Text(
             text = stringResource(R.string.sign_up_prompt),
             color = SecondaryText,
             style = TextStyle(
                 fontFamily = NotoSansKr,
-                fontWeight = FontWeight.Normal,
+                fontWeight = FontWeight.Medium,
                 fontSize = 13.sp,
                 lineHeight = 16.sp,
             ),
@@ -480,10 +480,12 @@ private fun SignUpPrompt(onSignUpClick: () -> Unit) {
                 fontSize = 13.sp,
                 lineHeight = 16.sp,
             ),
-            modifier = Modifier.clickable(
-                role = Role.Button,
-                onClick = onSignUpClick,
-            ),
+            modifier = Modifier
+                .clickable(
+                    role = Role.Button,
+                    onClick = onSignUpClick,
+                )
+                .testTag("login_sign_up"),
         )
     }
 }
@@ -512,7 +514,7 @@ private fun GoogleLoginButton(
             text = stringResource(R.string.google_login_action),
             style = TextStyle(
                 fontFamily = NotoSansKr,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 fontSize = 15.sp,
                 lineHeight = 18.sp,
             ),

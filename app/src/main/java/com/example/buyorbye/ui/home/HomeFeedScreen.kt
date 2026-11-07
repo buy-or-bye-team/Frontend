@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -62,6 +64,7 @@ fun HomeFeedRoute(
     onWishClick: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HomeFeedViewModel = viewModel(factory = HomeFeedViewModel.Factory),
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var isSortSheetVisible by rememberSaveable { mutableStateOf(false) }
@@ -75,6 +78,7 @@ fun HomeFeedRoute(
         onSortClick = { isSortSheetVisible = true },
         onVote = viewModel::onVote,
         modifier = modifier,
+        listState = listState,
     )
 
     if (isSortSheetVisible) {
@@ -99,6 +103,7 @@ fun HomeFeedScreen(
     onSortClick: () -> Unit,
     onVote: (String, VoteChoice) -> Unit,
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     Column(
         modifier = modifier
@@ -125,6 +130,7 @@ fun HomeFeedScreen(
         )
 
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
@@ -336,7 +342,7 @@ private fun SortRow(
                 overflow = TextOverflow.Ellipsis,
                 style = TextStyle(
                     fontFamily = Inter,
-                    fontWeight = FontWeight.Normal,
+                    fontWeight = FontWeight.Medium,
                     fontSize = 12.sp,
                     lineHeight = 15.sp,
                 ),
@@ -352,7 +358,7 @@ private fun SortRow(
             color = SecondaryText,
             style = TextStyle(
                 fontFamily = Inter,
-                fontWeight = FontWeight.Normal,
+                fontWeight = FontWeight.Medium,
                 fontSize = 12.sp,
                 lineHeight = 15.sp,
             ),

@@ -1,0 +1,338 @@
+package com.example.buyorbye.ui.detail
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.font.FontWeight
+import com.example.buyorbye.data.feed.MockCommentRepository
+import com.example.buyorbye.data.feed.MockFeedRepository
+import com.example.buyorbye.ui.theme.BuyOrByeTheme
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+class WishDetailScreenTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val clock = Clock.fixed(
+        Instant.parse("2026-11-07T00:00:00Z"),
+        ZoneOffset.UTC,
+    )
+
+    @Test
+    fun selectedWishSharedCountsSummaryAndInitialCommentsAreDisplayed() {
+        val feedRepository = MockFeedRepository(clock)
+        val commentRepository = MockCommentRepository()
+        val airPods = feedRepository.getWishes()
+            .first { it.id == MockFeedRepository.AIRPODS_ID }
+
+        composeRule.setContent {
+            BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
+                WishDetailScreen(
+                    uiState = WishDetailUiState(
+                        wish = airPods,
+                        visibleComments = commentRepository.getVisibleComments(airPods.id),
+                        referenceTime = feedRepository.referenceTime,
+                    ),
+                    commentDraft = "",
+                    onCommentDraftChange = {},
+                    onSubmitComment = { false },
+                    onBack = {},
+                    onVote = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Wish details").assertIsDisplayed()
+        composeRule.onNodeWithText("AirPods Pro (2nd gen)").assertIsDisplayed()
+        composeRule.onNodeWithText("$249").assertIsDisplayed()
+        composeRule.onNodeWithText("@mina · Public").assertIsDisplayed()
+        composeRule.onNodeWithText("Electronics").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_category").assertIsDisplayed()
+        composeRule.onNodeWithText("62 votes").assertIsDisplayed()
+        composeRule.onNodeWithText("38 votes").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("detail_comment_summary")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("....").assertIsDisplayed()
+        composeRule.onNodeWithText("Comments (12)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("@jisoo").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("You will use them daily, so go for it.")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("@theo").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Do you already have a similar pair?")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_send_comment")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+        composeRule.onNodeWithTag("comment_menu_airpods-jisoo").assertDoesNotExist()
+
+        val deadlineText = composeRule.onNodeWithTag("detail_deadline")
+            .performScrollTo()
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.Text]
+            .single()
+        val boldRange = deadlineText.spanStyles.first { range ->
+            range.item.fontWeight == FontWeight.Bold
+        }
+        val regularRange = deadlineText.spanStyles.first { range ->
+            range.item.fontWeight == FontWeight.Normal
+        }
+        assertTrue(deadlineText.text.contains("·"))
+        assertTrue(
+            boldRange.start == 0 && boldRange.end == regularRange.start,
+        )
+        assertTrue(
+            regularRange.end == deadlineText.length,
+        )
+    }
+
+    @Test
+    fun voteAndImeCommentSubmissionUpdateDetailAndBlankSubmissionIsNoOp() {
+        val feedRepository = MockFeedRepository(clock)
+        val commentRepository = MockCommentRepository()
+        var state by mutableStateOf(detailState(feedRepository, commentRepository))
+        var submittedComments = 0
+
+        composeRule.setContent {
+            BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
+                WishDetailRoute(
+                    uiState = state,
+                    onBack = {},
+                    onVote = { choice ->
+                        val wishes = feedRepository.vote(state.wish.id, choice)
+                        state = state.copy(wish = wishes.first { it.id == state.wish.id })
+                    },
+                    onSubmitComment = submit@ { draft ->
+                        val comment = commentRepository.addComment(state.wish.id, "me", draft)
+                            ?: return@submit false
+                        val wishes = feedRepository.incrementCommentCount(state.wish.id)
+                        state = state.copy(
+                            wish = wishes.first { it.id == state.wish.id },
+                            visibleComments = commentRepository.getVisibleComments(state.wish.id),
+                        )
+                        submittedComments++
+                        comment.content.isNotBlank()
+                    },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("detail_vote_bye").performClick().assertIsSelected()
+        composeRule.onNodeWithText("39 votes").assertIsDisplayed()
+        composeRule.onNodeWithText("Buy 61%").assertIsDisplayed()
+        composeRule.onNodeWithText("Bye 39%").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("detail_comment_input").performTextInput("   ")
+        composeRule.onNodeWithTag("detail_send_comment").assertIsNotEnabled()
+        composeRule.onNodeWithTag("detail_comment_input").performImeAction()
+        composeRule.runOnIdle { assertEquals(0, submittedComments) }
+        composeRule.onAllNodesWithText("@me").fetchSemanticsNodes().also {
+            assertEquals(0, it.size)
+        }
+
+        composeRule.onNodeWithTag("detail_comment_input")
+            .performTextInput("  Great choice.  ")
+        composeRule.onNodeWithTag("detail_send_comment").assertIsEnabled().performClick()
+
+        composeRule.onNodeWithText("Comments (13)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("@me").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Great choice.").assertIsDisplayed()
+        composeRule.onNodeWithText("Write a comment").assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(1, submittedComments) }
+
+        composeRule.onNodeWithTag("detail_comment_input").performTextInput("IME comment")
+        composeRule.onNodeWithTag("detail_comment_input").performImeAction()
+        composeRule.onNodeWithText("Comments (14)").performScrollTo().assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(2, submittedComments) }
+    }
+
+    @Test
+    fun ownedCommentUsesComposerEditingAndImmediateDeleteWithUndo() {
+        val feedRepository = MockFeedRepository(clock)
+        val commentRepository = MockCommentRepository()
+        val owned = commentRepository.addComment(
+            MockFeedRepository.AIRPODS_ID,
+            "me",
+            "Original comment",
+        )!!
+        feedRepository.incrementCommentCount(MockFeedRepository.AIRPODS_ID)
+        var state by mutableStateOf(detailState(feedRepository, commentRepository))
+
+        composeRule.setContent {
+            BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
+                WishDetailRoute(
+                    uiState = state,
+                    onBack = {},
+                    onVote = {},
+                    onSubmitComment = { false },
+                    onEditComment = { commentId, content ->
+                        val updated = commentRepository.updateOwnedComment(
+                            state.wish.id,
+                            commentId,
+                            content,
+                        ) ?: return@WishDetailRoute false
+                        state = state.copy(
+                            visibleComments = commentRepository.getVisibleComments(updated.wishId),
+                        )
+                        true
+                    },
+                    onDeleteComment = { commentId ->
+                        val deleted = commentRepository.deleteOwnedComment(
+                            state.wish.id,
+                            commentId,
+                        ) ?: return@WishDetailRoute null
+                        val wishes = feedRepository.decrementCommentCount(state.wish.id)
+                        state = state.copy(
+                            wish = wishes.first { it.id == state.wish.id },
+                            visibleComments = commentRepository.getVisibleComments(state.wish.id),
+                        )
+                        deleted
+                    },
+                    onUndoDeleteComment = { deleted ->
+                        if (!commentRepository.restoreDeletedComment(deleted)) {
+                            return@WishDetailRoute false
+                        }
+                        val wishes = feedRepository.incrementCommentCount(state.wish.id)
+                        state = state.copy(
+                            wish = wishes.first { it.id == state.wish.id },
+                            visibleComments = commentRepository.getVisibleComments(state.wish.id),
+                        )
+                        true
+                    },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("comment_menu_airpods-jisoo").assertDoesNotExist()
+        composeRule.onNodeWithTag("detail_comment_input").performTextInput("Unsent draft")
+        composeRule.onNodeWithTag("comment_menu_${owned.id}").performScrollTo().performClick()
+        composeRule.onNodeWithTag("comment_menu_divider_${owned.id}").assertIsDisplayed()
+        composeRule.onNodeWithTag("comment_edit_${owned.id}").performClick()
+        composeRule.onNodeWithTag("edit_comment_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("comment_editing_status").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_comment_input").assertTextEquals("Original comment")
+        composeRule.onNodeWithTag("detail_comment_input").performTextReplacement("Canceled edit")
+        composeRule.onNodeWithTag("edit_comment_cancel").performClick()
+        composeRule.onNodeWithTag("comment_editing_status").assertDoesNotExist()
+        composeRule.onNodeWithTag("detail_comment_input").assertTextEquals("Unsent draft")
+        composeRule.onNodeWithText("Original comment").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag("comment_menu_${owned.id}").performScrollTo().performClick()
+        composeRule.onNodeWithTag("comment_edit_${owned.id}").performClick()
+        composeRule.onNodeWithTag("detail_send_comment").assertIsNotEnabled()
+        composeRule.onNodeWithTag("detail_comment_input").performImeAction()
+        composeRule.onNodeWithTag("comment_editing_status").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_comment_input")
+            .performTextReplacement("  Original comment  ")
+        composeRule.onNodeWithTag("detail_send_comment").assertIsNotEnabled()
+        composeRule.onNodeWithTag("detail_comment_input").performTextClearance()
+        composeRule.onNodeWithTag("detail_send_comment").assertIsNotEnabled()
+        composeRule.onNodeWithTag("detail_comment_input").performTextInput("Edited comment")
+        composeRule.onNodeWithTag("detail_send_comment").assertIsEnabled().performClick()
+        composeRule.onNodeWithText("Edited comment").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Comments (13)").assertIsDisplayed()
+        composeRule.onNodeWithTag("comment_editing_status").assertDoesNotExist()
+        assertEquals(
+            "",
+            composeRule.onNodeWithTag("detail_comment_input")
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.EditableText]
+                .text,
+        )
+
+        composeRule.onNodeWithTag("comment_menu_${owned.id}").performScrollTo().performClick()
+        composeRule.onNodeWithTag("comment_delete_${owned.id}").performClick()
+        composeRule.onNodeWithTag("delete_comment_dialog").assertDoesNotExist()
+        composeRule.onNodeWithText("Comments (12)").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Edited comment").fetchSemanticsNodes().also {
+            assertEquals(0, it.size)
+        }
+        composeRule.onNodeWithText("Comment deleted.").assertIsDisplayed()
+        composeRule.onNodeWithText("Undo").performClick()
+        composeRule.onNodeWithText("Comments (13)").assertIsDisplayed()
+        composeRule.onNodeWithText("Edited comment").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("comment_menu_${owned.id}").assertIsDisplayed()
+    }
+
+    @Test
+    fun editingStateDoesNotLeakWhenWishChanges() {
+        val feedRepository = MockFeedRepository(clock)
+        val commentRepository = MockCommentRepository()
+        val owned = commentRepository.addComment(
+            MockFeedRepository.AIRPODS_ID,
+            "me",
+            "AirPods draft",
+        )!!
+        var state by mutableStateOf(detailState(feedRepository, commentRepository))
+
+        composeRule.setContent {
+            BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
+                WishDetailRoute(
+                    uiState = state,
+                    onBack = {},
+                    onVote = {},
+                    onSubmitComment = { false },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("comment_menu_${owned.id}").performScrollTo().performClick()
+        composeRule.onNodeWithTag("comment_edit_${owned.id}").performClick()
+        composeRule.onNodeWithTag("comment_editing_status").assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            val keyboard = feedRepository.getWishes()
+                .first { it.id == MockFeedRepository.MECHANICAL_KEYBOARD_ID }
+            state = WishDetailUiState(
+                wish = keyboard,
+                visibleComments = commentRepository.getVisibleComments(keyboard.id),
+                referenceTime = feedRepository.referenceTime,
+            )
+        }
+        composeRule.onNodeWithTag("comment_editing_status").assertDoesNotExist()
+        assertEquals(
+            "",
+            composeRule.onNodeWithTag("detail_comment_input")
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.EditableText]
+                .text,
+        )
+    }
+
+    private fun detailState(
+        feedRepository: MockFeedRepository,
+        commentRepository: MockCommentRepository,
+    ): WishDetailUiState {
+        val airPods = feedRepository.getWishes()
+            .first { it.id == MockFeedRepository.AIRPODS_ID }
+        return WishDetailUiState(
+            wish = airPods,
+            visibleComments = commentRepository.getVisibleComments(airPods.id),
+            referenceTime = feedRepository.referenceTime,
+        )
+    }
+}

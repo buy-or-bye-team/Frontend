@@ -112,7 +112,7 @@ internal fun SortBottomSheet(
                             color = if (selected) SheetText else SheetSecondaryText,
                             style = TextStyle(
                                 fontFamily = Inter,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 fontSize = 15.sp,
                                 lineHeight = 19.sp,
                             ),
@@ -149,7 +149,7 @@ internal fun SortBottomSheet(
                     text = stringResource(R.string.sort_apply),
                     style = TextStyle(
                         fontFamily = Inter,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp,
                         lineHeight = 18.sp,
                     ),

@@ -29,10 +29,10 @@ class FeedRepositoryTest {
         assertEquals(VotePercentages(75, 25), keyboard.votePercentages())
         assertEquals(VotePercentages(35, 65), vacuum.votePercentages())
         assertEquals(VotePercentages(60, 40), headphones.votePercentages())
-        assertEquals(100, airPods.totalVotes)
-        assertEquals(60, keyboard.totalVotes)
-        assertEquals(200, vacuum.totalVotes)
-        assertEquals(50, headphones.totalVotes)
+        assertEquals(100L, airPods.totalVotes)
+        assertEquals(60L, keyboard.totalVotes)
+        assertEquals(200L, vacuum.totalVotes)
+        assertEquals(50L, headphones.totalVotes)
         assertEquals(referenceTime.plus(Duration.ofMinutes(150)), airPods.endsAt)
         assertEquals(referenceTime.plus(Duration.ofDays(1)), keyboard.endsAt)
         assertEquals(referenceTime.plus(Duration.ofDays(3)), vacuum.endsAt)
@@ -154,24 +154,63 @@ class FeedRepositoryTest {
     }
 
     @Test
-    fun firstVoteRepeatAndSwitchFollowOneLocalVoteRule() {
+    fun firstBuyRepeatSwitchAndSwitchBackFollowOneLocalVoteRule() {
         val repository = MockFeedRepository(fixedClock)
         val initial = repository.getWishes().first { it.id == MockFeedRepository.AIRPODS_ID }
 
         val firstBuy = repository.vote(initial.id, VoteChoice.Buy).first { it.id == initial.id }
-        assertEquals(initial.buyVotes + 1, firstBuy.buyVotes)
-        assertEquals(initial.byeVotes, firstBuy.byeVotes)
+        assertEquals(63, firstBuy.buyVotes)
+        assertEquals(38, firstBuy.byeVotes)
+        assertEquals(101L, firstBuy.totalVotes)
         assertEquals(VoteChoice.Buy, firstBuy.localVote)
 
         val repeatedBuy = repository.vote(initial.id, VoteChoice.Buy).first { it.id == initial.id }
         assertEquals(firstBuy, repeatedBuy)
 
         val switchedToBye = repository.vote(initial.id, VoteChoice.Bye).first { it.id == initial.id }
-        assertEquals(initial.buyVotes, switchedToBye.buyVotes)
-        assertEquals(initial.byeVotes + 1, switchedToBye.byeVotes)
+        assertEquals(62, switchedToBye.buyVotes)
+        assertEquals(39, switchedToBye.byeVotes)
+        assertEquals(101L, switchedToBye.totalVotes)
         assertEquals(VoteChoice.Bye, switchedToBye.localVote)
-        assertTrue(switchedToBye.buyVotes >= 0)
-        assertTrue(switchedToBye.byeVotes >= 0)
+
+        val switchedBack = repository.vote(initial.id, VoteChoice.Buy)
+            .first { it.id == initial.id }
+        assertEquals(63, switchedBack.buyVotes)
+        assertEquals(38, switchedBack.byeVotes)
+        assertEquals(101L, switchedBack.totalVotes)
+        assertEquals(VoteChoice.Buy, switchedBack.localVote)
+    }
+
+    @Test
+    fun firstByeRepeatAndSwitchToBuyFollowOneLocalVoteRule() {
+        val repository = MockFeedRepository(fixedClock)
+        val wishId = MockFeedRepository.AIRPODS_ID
+
+        val firstBye = repository.vote(wishId, VoteChoice.Bye).first { it.id == wishId }
+        assertEquals(62, firstBye.buyVotes)
+        assertEquals(39, firstBye.byeVotes)
+        assertEquals(101L, firstBye.totalVotes)
+
+        val repeatedBye = repository.vote(wishId, VoteChoice.Bye).first { it.id == wishId }
+        assertEquals(firstBye, repeatedBye)
+
+        val switchedToBuy = repository.vote(wishId, VoteChoice.Buy).first { it.id == wishId }
+        assertEquals(63, switchedToBuy.buyVotes)
+        assertEquals(38, switchedToBuy.byeVotes)
+        assertEquals(101L, switchedToBuy.totalVotes)
+    }
+
+    @Test
+    fun votingOneWishDoesNotMutateAnotherWish() {
+        val repository = MockFeedRepository(fixedClock)
+        val keyboardBefore = repository.getWishes()
+            .first { it.id == MockFeedRepository.MECHANICAL_KEYBOARD_ID }
+
+        repository.vote(MockFeedRepository.AIRPODS_ID, VoteChoice.Buy)
+
+        val keyboardAfter = repository.getWishes()
+            .first { it.id == MockFeedRepository.MECHANICAL_KEYBOARD_ID }
+        assertEquals(keyboardBefore, keyboardAfter)
     }
 
     @Test
@@ -180,6 +219,35 @@ class FeedRepositoryTest {
         val before = repository.getWishes()
 
         assertEquals(before, repository.vote("missing", VoteChoice.Buy))
+    }
+
+    @Test
+    fun incrementingCommentCountIsWishSpecificAndSurvivesLaterVotes() {
+        val repository = MockFeedRepository(fixedClock)
+
+        val afterComment = repository.incrementCommentCount(MockFeedRepository.AIRPODS_ID)
+        assertEquals(
+            13,
+            afterComment.first { it.id == MockFeedRepository.AIRPODS_ID }.commentCount,
+        )
+        assertEquals(
+            6,
+            afterComment.first { it.id == MockFeedRepository.MECHANICAL_KEYBOARD_ID }.commentCount,
+        )
+
+        val afterVote = repository.vote(MockFeedRepository.AIRPODS_ID, VoteChoice.Bye)
+        assertEquals(
+            13,
+            afterVote.first { it.id == MockFeedRepository.AIRPODS_ID }.commentCount,
+        )
+    }
+
+    @Test
+    fun missingWishCommentIncrementDoesNotMutateRepository() {
+        val repository = MockFeedRepository(fixedClock)
+        val before = repository.getWishes()
+
+        assertEquals(before, repository.incrementCommentCount("missing"))
     }
 
     @Test
@@ -192,6 +260,17 @@ class FeedRepositoryTest {
         assertEquals(100, percentages.buy + percentages.bye)
         assertTrue(percentages.buy in 0..100)
         assertTrue(percentages.bye in 0..100)
+
+        val large = wish(
+            id = "large",
+            buyVotes = Int.MAX_VALUE,
+            byeVotes = Int.MAX_VALUE,
+        )
+        assertEquals(4_294_967_294L, large.totalVotes)
+        assertEquals(VotePercentages(50, 50), large.votePercentages())
+
+        val roundingEdge = wish(id = "rounding", buyVotes = 1, byeVotes = 6)
+        assertEquals(VotePercentages(14, 86), roundingEdge.votePercentages())
     }
 
     @Test

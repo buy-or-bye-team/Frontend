@@ -3,6 +3,7 @@ package com.example.buyorbye.ui.auth
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -21,8 +22,12 @@ class AuthFlowTest {
     @Test
     fun loginSignUpAndAppBarBackNavigationWork() {
         composeRule.onNodeWithText("Login").assertIsDisplayed()
-        composeRule.onNodeWithText("Sign up").performClick()
-        composeRule.onNodeWithTag("create_account").assertIsDisplayed()
+        composeRule.onNodeWithTag("login_sign_up").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithContentDescription("Back")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("Back").assertIsDisplayed()
 
         composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.onNodeWithText("Login").assertIsDisplayed()
@@ -30,11 +35,19 @@ class AuthFlowTest {
 
     @Test
     fun systemBackFromSignUpReturnsToLogin() {
-        composeRule.onNodeWithText("Sign up").performClick()
-        composeRule.onNodeWithTag("create_account").assertIsDisplayed()
+        composeRule.onNodeWithText("Login").assertIsDisplayed()
+        composeRule.onNodeWithTag("login_sign_up").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithContentDescription("Back")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("Back").assertIsDisplayed()
 
         pressBack()
 
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Login").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("Login").assertIsDisplayed()
     }
 

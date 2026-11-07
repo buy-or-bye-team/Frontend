@@ -33,14 +33,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.buyorbye.R
 import com.example.buyorbye.data.feed.FeedScope
 import com.example.buyorbye.data.feed.VoteChoice
 import com.example.buyorbye.data.feed.Wish
-import com.example.buyorbye.data.feed.WishCardVariant
 import com.example.buyorbye.data.feed.WishCategory
 import com.example.buyorbye.data.feed.votePercentages
 import com.example.buyorbye.ui.theme.Inter
@@ -68,8 +66,6 @@ private data class WishCardColors(
     val buyButtonText: Color,
     val byeButton: Color,
     val byeButtonText: Color,
-    val voteBarHeight: Dp,
-    val imageHeight: Dp,
 )
 
 @Composable
@@ -80,7 +76,7 @@ internal fun WishCard(
     onVote: (VoteChoice) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = wish.cardColors()
+    val colors = unifiedCardColors()
     val percentages = wish.votePercentages()
     val cardShape = RoundedCornerShape(16.dp)
 
@@ -103,7 +99,7 @@ internal fun WishCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(colors.imageHeight)
+                .height(110.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(ImagePlaceholder)
                 .testTag("wish_image_${wish.id}"),
@@ -144,7 +140,6 @@ internal fun WishCard(
             byeVotes = wish.byeVotes,
             buyPercentage = percentages.buy,
             byePercentage = percentages.bye,
-            variant = wish.cardVariant,
             colors = colors,
         )
 
@@ -232,49 +227,23 @@ private fun WishDetails(
     wish: Wish,
     colors: WishCardColors,
 ) {
-    if (wish.cardVariant == WishCardVariant.AccentContrast) {
-        CategoryTag(wish.category, colors)
-        Text(
-            text = wish.title,
-            color = CardText,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            style = cardTitleStyle(),
-        )
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.wish_comments, wish.commentCount),
-                color = CardSecondaryText,
-                style = cardBodyStyle(),
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = wish.formattedPrice(),
-                color = CardText,
-                style = cardPriceStyle(),
-            )
-        }
-    } else {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            CategoryTag(wish.category, colors)
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = wish.formattedPrice(),
-                color = CardText,
-                style = cardPriceStyle(),
-            )
-        }
-        Text(
-            text = wish.title,
-            color = CardText,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            style = cardTitleStyle(),
-        )
+    CategoryTag(wish.category, colors)
+    Text(
+        text = wish.title,
+        color = CardText,
+        style = cardTitleStyle(),
+    )
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = stringResource(R.string.wish_comments, wish.commentCount),
             color = CardSecondaryText,
             style = cardBodyStyle(),
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            text = wish.formattedPrice(),
+            color = CardText,
+            style = cardPriceStyle(),
         )
     }
 }
@@ -302,17 +271,16 @@ private fun VoteResultBar(
     byeVotes: Int,
     buyPercentage: Int,
     byePercentage: Int,
-    variant: WishCardVariant,
     colors: WishCardColors,
 ) {
-    val total = buyVotes + byeVotes
+    val total = buyVotes.toLong() + byeVotes.toLong()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(colors.voteBarHeight)
-            .clip(RoundedCornerShape(colors.voteBarHeight / 2))
+            .height(12.dp)
+            .clip(RoundedCornerShape(6.dp))
             .background(CardBorder)
-            .testTag("wish_variant_${variant.name}")
+            .testTag("wish_unified_style")
             .semantics {
                 contentDescription = "Buy $buyPercentage percent, Bye $byePercentage percent"
             },
@@ -364,7 +332,7 @@ private fun VoteButton(
             text = text,
             style = TextStyle(
                 fontFamily = Inter,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 fontSize = 12.sp,
                 lineHeight = 15.sp,
             ),
@@ -372,37 +340,18 @@ private fun VoteButton(
     }
 }
 
-private fun Wish.cardColors(): WishCardColors = when (cardVariant) {
-    WishCardVariant.AccentContrast -> WishCardColors(
-        deadlineBackground = Color(0xFFFEE2E2),
-        deadlineText = Color(0xFFB91C1C),
-        categoryBackground = Color(0xFFEEF2FF),
-        categoryText = Color(0xFF4338CA),
-        buyBar = VoteBuyPink,
-        byeBar = VoteByeBlack,
-        buyButton = VoteBuyPink,
-        buyButtonText = Color.White,
-        byeButton = VoteByeBlack,
-        byeButtonText = Color.White,
-        voteBarHeight = 12.dp,
-        imageHeight = 110.dp,
-    )
-
-    WishCardVariant.SoftDualTone -> WishCardColors(
-        deadlineBackground = Color(0xFFF3F4F6),
-        deadlineText = Color(0xFF4B5563),
-        categoryBackground = Color(0xFFF3F4F6),
-        categoryText = Color(0xFF374151),
-        buyBar = VoteBuyPink,
-        byeBar = VoteByeBlack,
-        buyButton = VoteBuyPink,
-        buyButtonText = Color.White,
-        byeButton = VoteByeBlack,
-        byeButtonText = Color.White,
-        voteBarHeight = 8.dp,
-        imageHeight = 96.dp,
-    )
-}
+private fun unifiedCardColors() = WishCardColors(
+    deadlineBackground = Color(0xFFFEE2E2),
+    deadlineText = Color(0xFFB91C1C),
+    categoryBackground = Color(0xFFEEF2FF),
+    categoryText = Color(0xFF4338CA),
+    buyBar = VoteBuyPink,
+    byeBar = VoteByeBlack,
+    buyButton = VoteBuyPink,
+    buyButtonText = Color.White,
+    byeButton = VoteByeBlack,
+    byeButtonText = Color.White,
+)
 
 @Composable
 private fun deadlineLabel(endsAt: Instant, referenceTime: Instant): String {
@@ -469,14 +418,14 @@ private fun cardPriceStyle() = TextStyle(
 
 private fun cardBodyStyle() = TextStyle(
     fontFamily = Inter,
-    fontWeight = FontWeight.Normal,
+    fontWeight = FontWeight.Medium,
     fontSize = 12.sp,
     lineHeight = 15.sp,
 )
 
 private fun cardLabelStyle() = TextStyle(
     fontFamily = Inter,
-    fontWeight = FontWeight.Medium,
+    fontWeight = FontWeight.SemiBold,
     fontSize = 12.sp,
     lineHeight = 15.sp,
 )
