@@ -5,9 +5,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
@@ -19,8 +21,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
 import com.example.buyorbye.data.auth.MockAuthRepository
 import com.example.buyorbye.ui.theme.BuyOrByeTheme
 import org.junit.Assert.assertEquals
@@ -127,6 +131,43 @@ class LoginScreenTest {
         composeRule.waitForIdle()
 
         assertFormWidthAndAlignment(minimumWidthRatio = 0.84f)
+    }
+
+    @Test
+    fun narrowScreenWithLargeFontKeepsLoginTextReadableAndScrollable() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 1.3f)) {
+                BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
+                    Box(
+                        modifier = Modifier
+                            .width(360.dp)
+                            .height(760.dp),
+                    ) {
+                        LoginScreen(
+                            uiState = LoginUiState(),
+                            onEmailChange = {},
+                            onPasswordChange = {},
+                            onPasswordVisibilityChange = {},
+                            onLoginClick = {},
+                            onSignUpClick = {},
+                            onGoogleLoginClick = {},
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+
+        listOf("Email", "Password", "Login", "Sign up", "Continue with Google")
+            .forEach { text ->
+                composeRule.onNodeWithText(text).performScrollTo().assertIsDisplayed()
+            }
+        assertTrue(
+            composeRule.onNodeWithText("Email").fetchSemanticsNode().boundsInRoot.height >= 16f,
+        )
+        assertTrue(
+            composeRule.onNodeWithText("Password").fetchSemanticsNode().boundsInRoot.height >= 16f,
+        )
     }
 
     @Test

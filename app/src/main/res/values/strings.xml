@@ -61,4 +61,31 @@
     <string name="wish_ends_hours">Ends in %1$dh</string>
     <string name="wish_ends_minutes">Ends in %1$dm</string>
     <string name="wish_ended">Ended</string>
+    <string name="detail_title">Wish details</string>
+    <string name="detail_voting_ends">Voting ends in %1$s · %2$s</string>
+    <string name="detail_voting_ended">Voting ended · %1$s</string>
+    <string name="detail_voting_remaining">Voting ends in %1$s</string>
+    <string name="detail_voting_ended_label">Voting ended</string>
+    <string name="detail_voting_date">\u0020· %1$s</string>
+    <plurals name="detail_vote_count">
+        <item quantity="one">%1$d vote</item>
+        <item quantity="other">%1$d votes</item>
+    </plurals>
+    <string name="detail_comment_summary">Comment Summary</string>
+    <string name="detail_comment_summary_placeholder">....</string>
+    <string name="detail_comments_title">Comments (%1$d)</string>
+    <string name="detail_write_comment">Write a comment</string>
+    <string name="send_comment">Send comment</string>
+    <string name="save_comment">Save comment</string>
+    <string name="editing_comment_status">Editing comment</string>
+    <string name="comment_deleted_message">Comment deleted.</string>
+    <string name="undo_action">Undo</string>
+    <string name="comment_edit">Edit</string>
+    <string name="comment_delete">Delete</string>
+    <string name="edit_comment_title">Edit comment</string>
+    <string name="delete_comment_title">Delete comment?</string>
+    <string name="delete_comment_message">This comment will be permanently removed.</string>
+    <string name="save_action">Save</string>
+    <string name="cancel_action">Cancel</string>
+    <string name="delete_action">Delete</string>
 </resources>

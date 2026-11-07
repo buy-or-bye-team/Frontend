@@ -6,7 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.example.buyorbye.ui.auth.AuthFlow
-import com.example.buyorbye.ui.home.HomeFeedRoute
+import com.example.buyorbye.ui.home.HomeFlow
 
 private enum class AppDestination {
     Auth,
@@ -28,7 +28,7 @@ fun AppFlow(
             onGoogleLoginClick = onGoogleLoginClick,
         )
 
-        AppDestination.Home -> HomeFeedRoute(
+        AppDestination.Home -> HomeFlow(
             onNewWishClick = onNewWishClick,
             onWishClick = onWishClick,
         )

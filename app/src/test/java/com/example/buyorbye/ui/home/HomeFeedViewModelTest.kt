@@ -4,11 +4,14 @@ import com.example.buyorbye.data.feed.FeedCategoryFilter
 import com.example.buyorbye.data.feed.FeedScope
 import com.example.buyorbye.data.feed.FeedSortOption
 import com.example.buyorbye.data.feed.MockFeedRepository
+import com.example.buyorbye.data.feed.MockCommentRepository
 import com.example.buyorbye.data.feed.VoteChoice
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HomeFeedViewModelTest {
@@ -70,5 +73,108 @@ class HomeFeedViewModelTest {
             .first { it.id == MockFeedRepository.AIRPODS_ID }
         assertEquals(VoteChoice.Bye, airPods.localVote)
         assertEquals(39, airPods.byeVotes)
+    }
+
+    @Test
+    fun commentSubmissionUpdatesVisibleCommentsAndSharedWishCountAtomically() {
+        val viewModel = HomeFeedViewModel(
+            feedRepository = MockFeedRepository(clock),
+            commentRepository = MockCommentRepository(),
+        )
+
+        assertEquals(
+            2,
+            viewModel.uiState.value
+                .visibleCommentsByWishId[MockFeedRepository.AIRPODS_ID]
+                .orEmpty()
+                .size,
+        )
+        assertEquals(false, viewModel.onCommentSubmit(MockFeedRepository.AIRPODS_ID, "   "))
+        assertEquals(false, viewModel.onCommentSubmit("missing", "Not added"))
+
+        assertEquals(
+            true,
+            viewModel.onCommentSubmit(
+                MockFeedRepository.AIRPODS_ID,
+                "  A useful mock comment.  ",
+            ),
+        )
+        val stateAfterComment = viewModel.uiState.value
+        val airPods = stateAfterComment.allWishes
+            .first { it.id == MockFeedRepository.AIRPODS_ID }
+        val keyboard = stateAfterComment.allWishes
+            .first { it.id == MockFeedRepository.MECHANICAL_KEYBOARD_ID }
+        val visibleComments = stateAfterComment
+            .visibleCommentsByWishId[MockFeedRepository.AIRPODS_ID]
+            .orEmpty()
+
+        assertEquals(13, airPods.commentCount)
+        assertEquals(6, keyboard.commentCount)
+        assertEquals(3, visibleComments.size)
+        assertEquals("me", visibleComments.last().authorNickname)
+        assertEquals("A useful mock comment.", visibleComments.last().content)
+
+        viewModel.onVote(MockFeedRepository.AIRPODS_ID, VoteChoice.Bye)
+        assertEquals(
+            13,
+            viewModel.uiState.value.allWishes
+                .first { it.id == MockFeedRepository.AIRPODS_ID }
+                .commentCount,
+        )
+    }
+
+    @Test
+    fun editPreservesCountAndDeleteSynchronizesCountExactlyOnce() {
+        val viewModel = HomeFeedViewModel(
+            feedRepository = MockFeedRepository(clock),
+            commentRepository = MockCommentRepository(),
+        )
+        assertTrue(viewModel.onCommentSubmit(MockFeedRepository.AIRPODS_ID, "Original"))
+        val owned = viewModel.uiState.value
+            .visibleCommentsByWishId[MockFeedRepository.AIRPODS_ID]
+            .orEmpty()
+            .last()
+
+        assertTrue(viewModel.onCommentEdit(owned.wishId, owned.id, "  Edited  "))
+        assertEquals(
+            "Edited",
+            viewModel.uiState.value.visibleCommentsByWishId[owned.wishId].orEmpty().last().content,
+        )
+        assertEquals(
+            13,
+            viewModel.uiState.value.allWishes.first { it.id == owned.wishId }.commentCount,
+        )
+        assertFalse(viewModel.onCommentEdit(owned.wishId, owned.id, "   "))
+        assertFalse(
+            viewModel.onCommentEdit(
+                owned.wishId,
+                "airpods-jisoo",
+                "Seeded comments stay read-only",
+            ),
+        )
+
+        val deleted = viewModel.onCommentDelete(owned.wishId, owned.id)!!
+        assertEquals(null, viewModel.onCommentDelete(owned.wishId, owned.id))
+        assertEquals(null, viewModel.onCommentDelete(owned.wishId, "airpods-jisoo"))
+        assertEquals(null, viewModel.onCommentDelete("missing", owned.id))
+
+        val finalState = viewModel.uiState.value
+        assertEquals(12, finalState.allWishes.first { it.id == owned.wishId }.commentCount)
+        assertEquals(
+            6,
+            finalState.allWishes
+                .first { it.id == MockFeedRepository.MECHANICAL_KEYBOARD_ID }
+                .commentCount,
+        )
+        assertEquals(2, finalState.visibleCommentsByWishId[owned.wishId].orEmpty().size)
+
+        assertTrue(viewModel.onCommentUndoDelete(deleted))
+        assertFalse(viewModel.onCommentUndoDelete(deleted))
+        val restoredState = viewModel.uiState.value
+        assertEquals(13, restoredState.allWishes.first { it.id == owned.wishId }.commentCount)
+        assertEquals(
+            deleted.comment,
+            restoredState.visibleCommentsByWishId[owned.wishId].orEmpty().last(),
+        )
     }
 }

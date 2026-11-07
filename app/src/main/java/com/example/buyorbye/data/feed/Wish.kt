@@ -69,7 +69,7 @@ data class Wish(
         require(buyVotes >= 0 && byeVotes >= 0) { "Vote counts must not be negative" }
     }
 
-    val totalVotes: Int get() = buyVotes + byeVotes
+    val totalVotes: Long get() = buyVotes.toLong() + byeVotes.toLong()
 }
 
 data class VotePercentages(
@@ -78,9 +78,9 @@ data class VotePercentages(
 )
 
 fun Wish.votePercentages(): VotePercentages {
-    if (totalVotes == 0) return VotePercentages(buy = 0, bye = 0)
+    if (totalVotes == 0L) return VotePercentages(buy = 0, bye = 0)
 
-    val buyPercentage = (buyVotes.toDouble() * 100.0 / totalVotes)
+    val buyPercentage = (buyVotes.toDouble() * 100.0 / totalVotes.toDouble())
         .roundToInt()
         .coerceIn(0, 100)
     return VotePercentages(

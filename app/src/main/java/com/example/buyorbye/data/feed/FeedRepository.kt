@@ -10,6 +10,10 @@ interface FeedRepository {
     fun getWishes(): List<Wish>
 
     fun vote(wishId: String, choice: VoteChoice): List<Wish>
+
+    fun incrementCommentCount(wishId: String): List<Wish>
+
+    fun decrementCommentCount(wishId: String): List<Wish>
 }
 
 class MockFeedRepository(
@@ -52,6 +56,28 @@ class MockFeedRepository(
                         localVote = VoteChoice.Buy,
                     )
                 }
+            }
+        }
+        return wishes
+    }
+
+    override fun incrementCommentCount(wishId: String): List<Wish> {
+        wishes = wishes.map { wish ->
+            if (wish.id == wishId) {
+                wish.copy(commentCount = wish.commentCount + 1)
+            } else {
+                wish
+            }
+        }
+        return wishes
+    }
+
+    override fun decrementCommentCount(wishId: String): List<Wish> {
+        wishes = wishes.map { wish ->
+            if (wish.id == wishId) {
+                wish.copy(commentCount = (wish.commentCount - 1).coerceAtLeast(0))
+            } else {
+                wish
             }
         }
         return wishes
