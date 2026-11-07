@@ -1,0 +1,383 @@
+package com.example.buyorbye.ui.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.buyorbye.R
+import com.example.buyorbye.data.feed.FeedCategoryFilter
+import com.example.buyorbye.data.feed.FeedScope
+import com.example.buyorbye.data.feed.FeedSortOption
+import com.example.buyorbye.data.feed.VoteChoice
+import com.example.buyorbye.ui.theme.Inter
+
+private val HomeBackground = Color(0xFFFFFFFF)
+private val PrimaryText = Color(0xFF111827)
+private val SecondaryText = Color(0xFF4B5563)
+private val BorderColor = Color(0xFFD1D5DB)
+private val ChipBackground = Color(0xFFF3F4F6)
+private val PinkAccent = Color(0xFFFF008C)
+
+@Composable
+fun HomeFeedRoute(
+    onNewWishClick: () -> Unit,
+    onWishClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: HomeFeedViewModel = viewModel(factory = HomeFeedViewModel.Factory),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var isSortSheetVisible by rememberSaveable { mutableStateOf(false) }
+
+    HomeFeedScreen(
+        uiState = uiState,
+        onNewWishClick = onNewWishClick,
+        onWishClick = onWishClick,
+        onScopeSelected = viewModel::onScopeSelected,
+        onCategorySelected = viewModel::onCategorySelected,
+        onSortClick = { isSortSheetVisible = true },
+        onVote = viewModel::onVote,
+        modifier = modifier,
+    )
+
+    if (isSortSheetVisible) {
+        SortBottomSheet(
+            appliedSort = uiState.selectedSort,
+            onApply = { sort ->
+                viewModel.onSortApplied(sort)
+                isSortSheetVisible = false
+            },
+            onDismiss = { isSortSheetVisible = false },
+        )
+    }
+}
+
+@Composable
+fun HomeFeedScreen(
+    uiState: HomeFeedUiState,
+    onNewWishClick: () -> Unit,
+    onWishClick: (String) -> Unit,
+    onScopeSelected: (FeedScope) -> Unit,
+    onCategorySelected: (FeedCategoryFilter) -> Unit,
+    onSortClick: () -> Unit,
+    onVote: (String, VoteChoice) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(HomeBackground)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
+        HomeAppBar(onNewWishClick = onNewWishClick)
+        Spacer(Modifier.height(10.dp))
+        ScopeFilterRow(
+            selectedScope = uiState.selectedScope,
+            onScopeSelected = onScopeSelected,
+        )
+        Spacer(Modifier.height(10.dp))
+        CategoryFilterRow(
+            selectedCategory = uiState.selectedCategory,
+            onCategorySelected = onCategorySelected,
+        )
+        Spacer(Modifier.height(10.dp))
+        SortRow(
+            selectedSort = uiState.selectedSort,
+            resultCount = uiState.resultCount,
+            onSortClick = onSortClick,
+        )
+
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("wish_feed"),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                top = 10.dp,
+                end = 16.dp,
+                bottom = 16.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (uiState.visibleWishes.isEmpty()) {
+                item(key = "empty") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_empty_feed),
+                            color = SecondaryText,
+                            style = TextStyle(
+                                fontFamily = Inter,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                            ),
+                        )
+                    }
+                }
+            } else {
+                items(
+                    items = uiState.visibleWishes,
+                    key = { wish -> wish.id },
+                ) { wish ->
+                    WishCard(
+                        wish = wish,
+                        referenceTime = uiState.referenceTime,
+                        onClick = { onWishClick(wish.id) },
+                        onVote = { choice -> onVote(wish.id, choice) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeAppBar(onNewWishClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.home_title),
+            color = PrimaryText,
+            style = TextStyle(
+                fontFamily = Inter,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                lineHeight = 22.sp,
+            ),
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            text = stringResource(R.string.home_new_wish),
+            color = PinkAccent,
+            style = TextStyle(
+                fontFamily = Inter,
+                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+            ),
+            modifier = Modifier
+                .clickable(onClick = onNewWishClick)
+                .padding(horizontal = 4.dp, vertical = 8.dp)
+                .testTag("new_wish"),
+        )
+    }
+}
+
+@Composable
+private fun ScopeFilterRow(
+    selectedScope: FeedScope,
+    onScopeSelected: (FeedScope) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FeedScope.entries.forEach { scope ->
+            val selected = scope == selectedScope
+            Box(
+                modifier = Modifier
+                    .height(32.dp)
+                    .background(
+                        color = if (selected) PrimaryText else ChipBackground,
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                    .selectable(
+                        selected = selected,
+                        role = Role.RadioButton,
+                        onClick = { onScopeSelected(scope) },
+                    )
+                    .padding(horizontal = 16.dp)
+                    .testTag("scope_${scope.name}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = scope.label(),
+                    color = if (selected) Color.White else SecondaryText,
+                    style = TextStyle(
+                        fontFamily = Inter,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryFilterRow(
+    selectedCategory: FeedCategoryFilter,
+    onCategorySelected: (FeedCategoryFilter) -> Unit,
+) {
+    LazyRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("category_row"),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(
+            items = FeedCategoryFilter.entries,
+            key = { category -> category.name },
+        ) { category ->
+            val selected = category == selectedCategory
+            Box(
+                modifier = Modifier
+                    .height(29.dp)
+                    .background(
+                        color = if (selected) Color.Black else Color.White,
+                        shape = RoundedCornerShape(15.dp),
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = if (selected) Color.Black else BorderColor,
+                        shape = RoundedCornerShape(15.dp),
+                    )
+                    .selectable(
+                        selected = selected,
+                        role = Role.RadioButton,
+                        onClick = { onCategorySelected(category) },
+                    )
+                    .padding(horizontal = 13.dp)
+                    .testTag("category_${category.name}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = category.label(),
+                    color = if (selected) Color.White else SecondaryText,
+                    style = TextStyle(
+                        fontFamily = Inter,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SortRow(
+    selectedSort: FeedSortOption,
+    resultCount: Int,
+    onSortClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .height(31.dp)
+                .border(1.dp, BorderColor, RoundedCornerShape(10.dp))
+                .clickable(onClick = onSortClick)
+                .padding(horizontal = 10.dp)
+                .testTag("sort_button"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.home_sort_format, selectedSort.label()),
+                color = PrimaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(
+                    fontFamily = Inter,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                ),
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        Text(
+            text = pluralStringResource(
+                R.plurals.home_wish_count,
+                resultCount,
+                resultCount,
+            ),
+            color = SecondaryText,
+            style = TextStyle(
+                fontFamily = Inter,
+                fontWeight = FontWeight.Normal,
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+            ),
+            modifier = Modifier.testTag("wish_count"),
+        )
+    }
+}
+
+@Composable
+private fun FeedScope.label(): String = stringResource(
+    when (this) {
+        FeedScope.Public -> R.string.scope_public
+        FeedScope.Friends -> R.string.scope_friends
+    },
+)
+
+@Composable
+private fun FeedCategoryFilter.label(): String = stringResource(
+    when (this) {
+        FeedCategoryFilter.All -> R.string.category_all
+        FeedCategoryFilter.Electronics -> R.string.category_electronics
+        FeedCategoryFilter.Beauty -> R.string.category_beauty
+        FeedCategoryFilter.Fashion -> R.string.category_fashion
+        FeedCategoryFilter.Home -> R.string.category_home
+        FeedCategoryFilter.Food -> R.string.category_food
+        FeedCategoryFilter.Hobby -> R.string.category_hobby
+    },
+)

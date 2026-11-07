@@ -1,0 +1,161 @@
+package com.example.buyorbye.data.feed
+
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+
+interface FeedRepository {
+    val referenceTime: Instant
+
+    fun getWishes(): List<Wish>
+
+    fun vote(wishId: String, choice: VoteChoice): List<Wish>
+}
+
+class MockFeedRepository(
+    clock: Clock = Clock.systemUTC(),
+) : FeedRepository {
+
+    override val referenceTime: Instant = clock.instant()
+
+    private var wishes = createMockWishes(referenceTime)
+
+    override fun getWishes(): List<Wish> = wishes
+
+    override fun vote(wishId: String, choice: VoteChoice): List<Wish> {
+        wishes = wishes.map { wish ->
+            if (wish.id != wishId || wish.localVote == choice) {
+                wish
+            } else {
+                when (wish.localVote) {
+                    null -> when (choice) {
+                        VoteChoice.Buy -> wish.copy(
+                            buyVotes = wish.buyVotes + 1,
+                            localVote = choice,
+                        )
+
+                        VoteChoice.Bye -> wish.copy(
+                            byeVotes = wish.byeVotes + 1,
+                            localVote = choice,
+                        )
+                    }
+
+                    VoteChoice.Buy -> wish.copy(
+                        buyVotes = (wish.buyVotes - 1).coerceAtLeast(0),
+                        byeVotes = wish.byeVotes + 1,
+                        localVote = VoteChoice.Bye,
+                    )
+
+                    VoteChoice.Bye -> wish.copy(
+                        buyVotes = wish.buyVotes + 1,
+                        byeVotes = (wish.byeVotes - 1).coerceAtLeast(0),
+                        localVote = VoteChoice.Buy,
+                    )
+                }
+            }
+        }
+        return wishes
+    }
+
+    companion object {
+        const val AIRPODS_ID = "airpods-pro-2"
+        const val MECHANICAL_KEYBOARD_ID = "mechanical-keyboard"
+        const val ROBOT_VACUUM_ID = "budget-robot-vacuum"
+        const val WIRELESS_HEADPHONES_ID = "wireless-headphones"
+
+        /**
+         * The counts and timestamps below are synthetic Mock values. They preserve the
+         * Figma percentages and make every sort option deterministic; they are not backend data.
+         */
+        internal fun createMockWishes(referenceTime: Instant): List<Wish> = listOf(
+            Wish(
+                id = AIRPODS_ID,
+                authorNickname = "mina",
+                scope = FeedScope.Public,
+                category = WishCategory.Electronics,
+                title = "AirPods Pro (2nd gen)",
+                priceMinorUnits = 24_900,
+                currencyCode = "USD",
+                commentCount = 12,
+                buyVotes = 62,
+                byeVotes = 38,
+                createdAt = referenceTime.minus(Duration.ofHours(4)),
+                endsAt = referenceTime.plus(Duration.ofMinutes(150)),
+                cardVariant = WishCardVariant.AccentContrast,
+            ),
+            Wish(
+                id = MECHANICAL_KEYBOARD_ID,
+                authorNickname = "alex",
+                scope = FeedScope.Public,
+                category = WishCategory.Electronics,
+                title = "Mechanical keyboard",
+                priceMinorUnits = 8_900,
+                currencyCode = "USD",
+                commentCount = 6,
+                buyVotes = 45,
+                byeVotes = 15,
+                createdAt = referenceTime.minus(Duration.ofHours(2)),
+                endsAt = referenceTime.plus(Duration.ofDays(1)),
+                cardVariant = WishCardVariant.AccentContrast,
+            ),
+            Wish(
+                id = WIRELESS_HEADPHONES_ID,
+                authorNickname = "sara",
+                scope = FeedScope.Friends,
+                category = WishCategory.Electronics,
+                title = "Wireless headphones",
+                priceMinorUnits = 12_900,
+                currencyCode = "USD",
+                commentCount = 9,
+                buyVotes = 30,
+                byeVotes = 20,
+                createdAt = referenceTime.minus(Duration.ofHours(3)),
+                endsAt = referenceTime.plus(Duration.ofHours(12)),
+                cardVariant = WishCardVariant.SoftDualTone,
+            ),
+            Wish(
+                id = ROBOT_VACUUM_ID,
+                authorNickname = "joon",
+                scope = FeedScope.Friends,
+                category = WishCategory.Home,
+                title = "Budget robot vacuum",
+                priceMinorUnits = 19_900,
+                currencyCode = "USD",
+                commentCount = 8,
+                buyVotes = 70,
+                byeVotes = 130,
+                createdAt = referenceTime.minus(Duration.ofHours(1)),
+                endsAt = referenceTime.plus(Duration.ofDays(3)),
+                cardVariant = WishCardVariant.SoftDualTone,
+            ),
+        )
+    }
+}
+
+fun filterAndSortWishes(
+    wishes: List<Wish>,
+    scope: FeedScope,
+    category: FeedCategoryFilter,
+    sort: FeedSortOption,
+): List<Wish> = sortWishes(
+    wishes = wishes.filter { wish ->
+        wish.scope == scope && category.matches(wish.category)
+    },
+    sort = sort,
+)
+
+fun sortWishes(
+    wishes: List<Wish>,
+    sort: FeedSortOption,
+): List<Wish> {
+    val comparator = when (sort) {
+        FeedSortOption.EndingSoon -> compareBy<Wish> { it.endsAt }
+        FeedSortOption.Newest -> compareByDescending<Wish> { it.createdAt }
+        FeedSortOption.MostVotes -> compareByDescending<Wish> { it.totalVotes }
+        FeedSortOption.FewestVotes -> compareBy<Wish> { it.totalVotes }
+        FeedSortOption.PriceHighToLow -> compareByDescending<Wish> { it.priceMinorUnits }
+        FeedSortOption.PriceLowToHigh -> compareBy<Wish> { it.priceMinorUnits }
+    }.thenBy { it.id }
+
+    return wishes.sortedWith(comparator)
+}
