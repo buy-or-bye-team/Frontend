@@ -6,7 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import com.example.buyorbye.ui.auth.AuthFlow
+import com.example.buyorbye.ui.AppFlow
 import com.example.buyorbye.ui.theme.BuyOrByeTheme
 
 class MainActivity : ComponentActivity() {
@@ -18,12 +18,15 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
-                AuthFlow(
-                    onLoginSuccess = {
-                        // Connect future navigation here after a destination is defined.
-                    },
+                AppFlow(
                     onGoogleLoginClick = {
                         // Connect Google authentication here when it is implemented.
+                    },
+                    onNewWishClick = {
+                        // Connect the New Wish destination when it is implemented.
+                    },
+                    onWishClick = {
+                        // Connect the Wish Detail destination when it is implemented.
                     },
                 )
             }
