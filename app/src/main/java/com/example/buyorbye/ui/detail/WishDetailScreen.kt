@@ -38,8 +38,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
@@ -48,6 +46,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +65,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -85,8 +86,11 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.example.buyorbye.R
 import com.example.buyorbye.data.feed.DeletedCommentSnapshot
 import com.example.buyorbye.data.feed.FeedScope
@@ -94,14 +98,14 @@ import com.example.buyorbye.data.feed.VoteChoice
 import com.example.buyorbye.data.feed.Wish
 import com.example.buyorbye.data.feed.WishCategory
 import com.example.buyorbye.data.feed.WishComment
+import com.example.buyorbye.data.feed.formatUsdPrice
 import com.example.buyorbye.data.feed.votePercentages
 import com.example.buyorbye.ui.theme.Inter
-import java.text.NumberFormat
+import coil3.compose.AsyncImage
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Currency
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -113,6 +117,7 @@ private val ProductBackground = Color(0xFFE5E7EB)
 private val InputBackground = Color(0xFFF3F4F6)
 private val SummaryBackground = Color(0xFFF9FAFB)
 private val DetailBorder = Color(0xFFD1D5DB)
+private val CommentMenuText = Color(0xFF374151)
 private val BuyPink = Color(0xFFFF008C)
 private val ByeBlack = Color(0xFF000000)
 private val DeadlineBackground = Color(0xFFFEE2E2)
@@ -147,6 +152,7 @@ fun WishDetailRoute(
     var focusEditRequest by remember(uiState.wish.id) { mutableStateOf(0) }
     val listState = rememberLazyListState()
     val inputFocusRequester = remember(uiState.wish.id) { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val editingComment = editingCommentId?.let { id ->
         uiState.visibleComments.firstOrNull { comment ->
@@ -217,6 +223,8 @@ fun WishDetailRoute(
             editingCommentId = null
             commentDraft = draftBeforeEditing
             draftBeforeEditing = ""
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
         },
         onDeleteComment = onDeleteComment,
         onUndoDeleteComment = onUndoDeleteComment,
@@ -366,7 +374,7 @@ private fun WishDetailBody(
         contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item(key = "product") { ProductImagePlaceholder() }
+        item(key = "product") { ProductImage(wish) }
         item(key = "owner") { OwnerAndCategoryRow(wish = wish) }
         item(key = "wish_info") { WishInformation(wish = wish) }
         item(key = "deadline") {
@@ -405,7 +413,7 @@ private fun WishDetailBody(
 }
 
 @Composable
-private fun ProductImagePlaceholder() {
+private fun ProductImage(wish: Wish) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -415,16 +423,26 @@ private fun ProductImagePlaceholder() {
             .testTag("detail_product_image"),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = stringResource(R.string.wish_product_image),
-            color = PlaceholderText,
-            style = TextStyle(
-                fontFamily = Inter,
-                fontWeight = FontWeight.Medium,
-                fontSize = 13.sp,
-                lineHeight = 17.sp,
-            ),
-        )
+        val photoUri = wish.photoUriStrings.firstOrNull()
+        if (photoUri == null) {
+            Text(
+                text = stringResource(R.string.wish_product_image),
+                color = PlaceholderText,
+                style = TextStyle(
+                    fontFamily = Inter,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                ),
+            )
+        } else {
+            AsyncImage(
+                model = photoUri,
+                contentDescription = stringResource(R.string.wish_product_image),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
 
@@ -492,7 +510,7 @@ private fun WishInformation(wish: Wish) {
             ),
         )
         Text(
-            text = wish.formattedDetailPrice(),
+            text = formatUsdPrice(wish.priceMinorUnits),
             color = OwnerText,
             style = TextStyle(
                 fontFamily = Inter,
@@ -505,29 +523,37 @@ private fun WishInformation(wish: Wish) {
 }
 
 @Composable
-private fun DeadlineBanner(endsAt: Instant, referenceTime: Instant) {
-    val absoluteDeadline = remember(endsAt) {
-        DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.US)
-            .withZone(ZoneId.systemDefault())
-            .format(endsAt)
-    }
-    val remainingMinutes = Duration.between(referenceTime, endsAt).toMinutes()
-    val remainingLabel = if (remainingMinutes <= 0) {
-        stringResource(R.string.detail_voting_ended_label)
+private fun DeadlineBanner(endsAt: Instant?, referenceTime: Instant) {
+    val noEndTime = endsAt == null
+    val remainingLabel: String
+    val dateLabel: String
+    if (endsAt == null) {
+        remainingLabel = stringResource(R.string.detail_no_end_time)
+        dateLabel = stringResource(R.string.detail_no_end_explanation)
     } else {
-        stringResource(
-            R.string.detail_voting_remaining,
-            remainingTimeLabel(remainingMinutes),
-        )
+        val absoluteDeadline = remember(endsAt) {
+            DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.US)
+                .withZone(ZoneId.systemDefault())
+                .format(endsAt)
+        }
+        val remainingMinutes = Duration.between(referenceTime, endsAt).toMinutes()
+        remainingLabel = if (remainingMinutes <= 0) {
+            stringResource(R.string.detail_voting_ended_label)
+        } else {
+            stringResource(
+                R.string.detail_voting_remaining,
+                remainingTimeLabel(remainingMinutes),
+            )
+        }
+        dateLabel = stringResource(R.string.detail_voting_date, absoluteDeadline)
     }
-    val dateLabel = stringResource(R.string.detail_voting_date, absoluteDeadline)
     val label = buildAnnotatedString {
         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(remainingLabel) }
         withStyle(SpanStyle(fontWeight = FontWeight.Normal)) { append(dateLabel) }
     }
     Text(
         text = label,
-        color = DeadlineText,
+        color = if (noEndTime) DetailSecondaryText else DeadlineText,
         style = TextStyle(
             fontFamily = Inter,
             fontWeight = FontWeight.Normal,
@@ -536,7 +562,10 @@ private fun DeadlineBanner(endsAt: Instant, referenceTime: Instant) {
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .background(DeadlineBackground, RoundedCornerShape(10.dp))
+            .background(
+                if (noEndTime) SummaryBackground else DeadlineBackground,
+                RoundedCornerShape(10.dp),
+            )
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("detail_deadline"),
     )
@@ -803,68 +832,99 @@ private fun CommentItem(
                         },
                     )
                 }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                    modifier = Modifier.width(112.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    containerColor = Color.White,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 3.dp,
-                    border = BorderStroke(1.dp, ProductBackground),
-                ) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.comment_edit),
-                                color = DetailText,
-                                style = TextStyle(
-                                    fontFamily = Inter,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp,
-                                ),
-                            )
-                        },
-                        onClick = {
+                if (menuExpanded) {
+                    CompactCommentMenu(
+                        commentId = comment.id,
+                        onDismiss = { menuExpanded = false },
+                        onEdit = {
                             menuExpanded = false
                             onEdit()
                         },
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("comment_edit_${comment.id}"),
-                        contentPadding = PaddingValues(horizontal = 14.dp),
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.testTag("comment_menu_divider_${comment.id}"),
-                        thickness = 1.dp,
-                        color = ProductBackground,
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.comment_delete),
-                                color = DetailText,
-                                style = TextStyle(
-                                    fontFamily = Inter,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp,
-                                ),
-                            )
-                        },
-                        onClick = {
+                        onDelete = {
                             menuExpanded = false
                             onDelete()
                         },
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("comment_delete_${comment.id}"),
-                        contentPadding = PaddingValues(horizontal = 14.dp),
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CompactCommentMenu(
+    commentId: String,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val verticalOffset = with(LocalDensity.current) { 40.dp.roundToPx() }
+    Popup(
+        alignment = Alignment.TopEnd,
+        offset = IntOffset(x = 0, y = verticalOffset),
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(
+            focusable = true,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true,
+            clippingEnabled = true,
+        ),
+    ) {
+        Surface(
+            modifier = Modifier
+                .width(108.dp)
+                .testTag("comment_menu_popup_$commentId"),
+            shape = RoundedCornerShape(8.dp),
+            color = Color.White,
+            tonalElevation = 0.dp,
+            shadowElevation = 3.dp,
+            border = BorderStroke(1.dp, ProductBackground),
+        ) {
+            Column {
+                CommentMenuAction(
+                    text = stringResource(R.string.comment_edit),
+                    onClick = onEdit,
+                    modifier = Modifier.testTag("comment_edit_$commentId"),
+                )
+                HorizontalDivider(
+                    modifier = Modifier.testTag("comment_menu_divider_$commentId"),
+                    thickness = 1.dp,
+                    color = ProductBackground,
+                )
+                CommentMenuAction(
+                    text = stringResource(R.string.comment_delete),
+                    onClick = onDelete,
+                    modifier = Modifier.testTag("comment_delete_$commentId"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommentMenuAction(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            text = text,
+            color = CommentMenuText,
+            style = TextStyle(
+                fontFamily = Inter,
+                fontWeight = FontWeight.Medium,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+            ),
+        )
     }
 }
 
@@ -1017,17 +1077,9 @@ private fun WishCategory.detailLabel(): String = stringResource(
         WishCategory.Home -> R.string.category_home
         WishCategory.Food -> R.string.category_food
         WishCategory.Hobby -> R.string.category_hobby
+        WishCategory.Other -> R.string.category_other
     },
 )
-
-private fun Wish.formattedDetailPrice(): String {
-    val formatter = NumberFormat.getCurrencyInstance(Locale.US).apply {
-        currency = Currency.getInstance(currencyCode)
-        minimumFractionDigits = 0
-        maximumFractionDigits = 0
-    }
-    return formatter.format(priceMinorUnits / 100.0)
-}
 
 private fun remainingTimeLabel(remainingMinutes: Long): String {
     val days = remainingMinutes / (24 * 60)

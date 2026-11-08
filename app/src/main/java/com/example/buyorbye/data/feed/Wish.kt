@@ -15,6 +15,7 @@ enum class WishCategory {
     Home,
     Food,
     Hobby,
+    Other,
 }
 
 enum class FeedCategoryFilter {
@@ -58,8 +59,10 @@ data class Wish(
     val buyVotes: Int,
     val byeVotes: Int,
     val createdAt: Instant,
-    val endsAt: Instant,
+    val endsAt: Instant?,
     val cardVariant: WishCardVariant,
+    val description: String = "",
+    val photoUriStrings: List<String> = emptyList(),
     val localVote: VoteChoice? = null,
 ) {
     init {
@@ -67,6 +70,8 @@ data class Wish(
         require(priceMinorUnits >= 0) { "Price must not be negative" }
         require(commentCount >= 0) { "Comment count must not be negative" }
         require(buyVotes >= 0 && byeVotes >= 0) { "Vote counts must not be negative" }
+        require(photoUriStrings.size <= 5) { "A Wish can contain at most five photos" }
+        require(photoUriStrings.none { it.isBlank() }) { "Photo URI must not be blank" }
     }
 
     val totalVotes: Long get() = buyVotes.toLong() + byeVotes.toLong()
