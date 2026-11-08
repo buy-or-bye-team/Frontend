@@ -14,6 +14,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.buyorbye.ui.detail.WishDetailRoute
 import com.example.buyorbye.ui.detail.WishDetailUiState
+import com.example.buyorbye.ui.newwish.NewWishRoute
+import com.example.buyorbye.ui.newwish.NewWishViewModel
 
 @Composable
 fun HomeFlow(
@@ -22,10 +24,12 @@ fun HomeFlow(
     modifier: Modifier = Modifier,
     initialSelectedWishId: String? = null,
     viewModel: HomeFeedViewModel = viewModel(factory = HomeFeedViewModel.Factory),
+    newWishViewModel: NewWishViewModel = viewModel(factory = NewWishViewModel.Factory),
     homeListState: LazyListState = rememberLazyListState(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedWishId by rememberSaveable { mutableStateOf(initialSelectedWishId) }
+    var isCreatingWish by rememberSaveable { mutableStateOf(false) }
     val selectedWish = selectedWishId?.let { wishId ->
         uiState.allWishes.firstOrNull { wish -> wish.id == wishId }
     }
@@ -34,7 +38,19 @@ fun HomeFlow(
         if (selectedWishId != null && selectedWish == null) selectedWishId = null
     }
 
-    if (selectedWishId != null && selectedWish != null) {
+    if (isCreatingWish) {
+        NewWishRoute(
+            onBack = { isCreatingWish = false },
+            onCreateWish = viewModel::onWishCreate,
+            onWishCreated = { wishId ->
+                selectedWishId = wishId
+                isCreatingWish = false
+                onWishClick(wishId)
+            },
+            modifier = modifier,
+            viewModel = newWishViewModel,
+        )
+    } else if (selectedWishId != null && selectedWish != null) {
         val wishId = selectedWish.id
         val onBack = { selectedWishId = null }
         BackHandler(onBack = onBack)
@@ -56,7 +72,10 @@ fun HomeFlow(
         )
     } else {
         HomeFeedRoute(
-            onNewWishClick = onNewWishClick,
+            onNewWishClick = {
+                isCreatingWish = true
+                onNewWishClick()
+            },
             onWishClick = { wishId ->
                 if (uiState.allWishes.any { wish -> wish.id == wishId }) {
                     selectedWishId = wishId

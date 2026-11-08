@@ -1,6 +1,7 @@
 package com.example.buyorbye.ui.home
 
 import com.example.buyorbye.data.feed.FeedCategoryFilter
+import com.example.buyorbye.data.feed.CreateWishRequest
 import com.example.buyorbye.data.feed.FeedScope
 import com.example.buyorbye.data.feed.FeedSortOption
 import com.example.buyorbye.data.feed.MockFeedRepository
@@ -176,5 +177,27 @@ class HomeFeedViewModelTest {
             deleted.comment,
             restoredState.visibleCommentsByWishId[owned.wishId].orEmpty().last(),
         )
+    }
+
+    @Test
+    fun creatingWishUpdatesCanonicalFeedAndInitializesEmptyComments() {
+        val viewModel = HomeFeedViewModel(MockFeedRepository(clock), MockCommentRepository())
+        val created = viewModel.onWishCreate(
+            CreateWishRequest(
+                authorNickname = "me",
+                scope = FeedScope.Public,
+                category = com.example.buyorbye.data.feed.WishCategory.Other,
+                title = "Created from form",
+                priceMinorUnits = 12_345,
+                currencyCode = "USD",
+                description = "",
+                photoUriStrings = emptyList(),
+                endsAt = null,
+            ),
+        )
+
+        assertEquals(created, viewModel.uiState.value.allWishes.last())
+        assertTrue(viewModel.uiState.value.visibleCommentsByWishId[created.id].orEmpty().isEmpty())
+        assertTrue(created in viewModel.uiState.value.visibleWishes)
     }
 }

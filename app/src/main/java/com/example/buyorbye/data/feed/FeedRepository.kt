@@ -4,6 +4,18 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 
+data class CreateWishRequest(
+    val authorNickname: String,
+    val scope: FeedScope,
+    val category: WishCategory,
+    val title: String,
+    val priceMinorUnits: Long,
+    val currencyCode: String,
+    val description: String,
+    val photoUriStrings: List<String>,
+    val endsAt: Instant?,
+)
+
 interface FeedRepository {
     val referenceTime: Instant
 
@@ -14,15 +26,18 @@ interface FeedRepository {
     fun incrementCommentCount(wishId: String): List<Wish>
 
     fun decrementCommentCount(wishId: String): List<Wish>
+
+    fun createWish(request: CreateWishRequest): Wish
 }
 
 class MockFeedRepository(
-    clock: Clock = Clock.systemUTC(),
+    private val clock: Clock = Clock.systemUTC(),
 ) : FeedRepository {
 
     override val referenceTime: Instant = clock.instant()
 
     private var wishes = createMockWishes(referenceTime)
+    private var nextCreatedWishId = 1L
 
     override fun getWishes(): List<Wish> = wishes
 
@@ -81,6 +96,36 @@ class MockFeedRepository(
             }
         }
         return wishes
+    }
+
+    override fun createWish(request: CreateWishRequest): Wish {
+        val id = nextAvailableCreatedWishId()
+        val wish = Wish(
+            id = id,
+            authorNickname = request.authorNickname,
+            scope = request.scope,
+            category = request.category,
+            title = request.title,
+            priceMinorUnits = request.priceMinorUnits,
+            currencyCode = request.currencyCode,
+            commentCount = 0,
+            buyVotes = 0,
+            byeVotes = 0,
+            createdAt = clock.instant(),
+            endsAt = request.endsAt,
+            cardVariant = WishCardVariant.AccentContrast,
+            description = request.description,
+            photoUriStrings = request.photoUriStrings,
+        )
+        wishes = wishes + wish
+        return wish
+    }
+
+    private fun nextAvailableCreatedWishId(): String {
+        while (true) {
+            val candidate = "new-wish-${nextCreatedWishId++}"
+            if (wishes.none { it.id == candidate }) return candidate
+        }
     }
 
     companion object {
@@ -175,7 +220,8 @@ fun sortWishes(
     sort: FeedSortOption,
 ): List<Wish> {
     val comparator = when (sort) {
-        FeedSortOption.EndingSoon -> compareBy<Wish> { it.endsAt }
+        FeedSortOption.EndingSoon -> compareBy<Wish> { it.endsAt == null }
+            .thenBy { it.endsAt }
         FeedSortOption.Newest -> compareByDescending<Wish> { it.createdAt }
         FeedSortOption.MostVotes -> compareByDescending<Wish> { it.totalVotes }
         FeedSortOption.FewestVotes -> compareBy<Wish> { it.totalVotes }

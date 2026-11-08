@@ -5,9 +5,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -20,6 +24,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.example.buyorbye.data.feed.MockCommentRepository
 import com.example.buyorbye.data.feed.MockFeedRepository
 import com.example.buyorbye.ui.theme.BuyOrByeTheme
@@ -230,15 +235,26 @@ class WishDetailScreenTest {
         composeRule.onNodeWithTag("comment_menu_airpods-jisoo").assertDoesNotExist()
         composeRule.onNodeWithTag("detail_comment_input").performTextInput("Unsent draft")
         composeRule.onNodeWithTag("comment_menu_${owned.id}").performScrollTo().performClick()
+        composeRule.onNodeWithTag("comment_menu_popup_${owned.id}")
+            .assertIsDisplayed()
+            .assertWidthIsEqualTo(108.dp)
+        composeRule.onNodeWithTag("comment_edit_${owned.id}")
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("comment_delete_${owned.id}")
+            .assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithTag("comment_menu_divider_${owned.id}").assertIsDisplayed()
         composeRule.onNodeWithTag("comment_edit_${owned.id}").performClick()
         composeRule.onNodeWithTag("edit_comment_dialog").assertDoesNotExist()
         composeRule.onNodeWithTag("comment_editing_status").assertIsDisplayed()
-        composeRule.onNodeWithTag("detail_comment_input").assertTextEquals("Original comment")
+        composeRule.onNodeWithTag("detail_comment_input")
+            .assertTextEquals("Original comment")
+            .assertIsFocused()
         composeRule.onNodeWithTag("detail_comment_input").performTextReplacement("Canceled edit")
         composeRule.onNodeWithTag("edit_comment_cancel").performClick()
         composeRule.onNodeWithTag("comment_editing_status").assertDoesNotExist()
-        composeRule.onNodeWithTag("detail_comment_input").assertTextEquals("Unsent draft")
+        composeRule.onNodeWithTag("detail_comment_input")
+            .assertTextEquals("Unsent draft")
+            .assertIsNotFocused()
         composeRule.onNodeWithText("Original comment").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag("comment_menu_${owned.id}").performScrollTo().performClick()

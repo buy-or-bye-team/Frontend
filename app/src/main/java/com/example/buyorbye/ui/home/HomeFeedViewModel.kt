@@ -9,6 +9,7 @@ import com.example.buyorbye.data.feed.FeedRepository
 import com.example.buyorbye.data.feed.FeedScope
 import com.example.buyorbye.data.feed.FeedSortOption
 import com.example.buyorbye.data.feed.CommentRepository
+import com.example.buyorbye.data.feed.CreateWishRequest
 import com.example.buyorbye.data.feed.DeletedCommentSnapshot
 import com.example.buyorbye.data.feed.MockCommentRepository
 import com.example.buyorbye.data.feed.MockFeedRepository
@@ -144,6 +145,18 @@ class HomeFeedViewModel(
             )
         }
         return true
+    }
+
+    fun onWishCreate(request: CreateWishRequest): Wish {
+        val createdWish = feedRepository.createWish(request)
+        _uiState.update { state ->
+            state.copy(
+                allWishes = feedRepository.getWishes(),
+                visibleCommentsByWishId = state.visibleCommentsByWishId +
+                    (createdWish.id to commentRepository.getVisibleComments(createdWish.id)),
+            )
+        }
+        return createdWish
     }
 
     companion object {

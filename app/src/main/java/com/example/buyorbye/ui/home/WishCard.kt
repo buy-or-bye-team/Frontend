@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -24,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -40,13 +42,12 @@ import com.example.buyorbye.data.feed.FeedScope
 import com.example.buyorbye.data.feed.VoteChoice
 import com.example.buyorbye.data.feed.Wish
 import com.example.buyorbye.data.feed.WishCategory
+import com.example.buyorbye.data.feed.formatUsdPrice
 import com.example.buyorbye.data.feed.votePercentages
 import com.example.buyorbye.ui.theme.Inter
-import java.text.NumberFormat
+import coil3.compose.AsyncImage
 import java.time.Duration
 import java.time.Instant
-import java.util.Currency
-import java.util.Locale
 
 private val CardBorder = Color(0xFFE5E7EB)
 private val CardText = Color(0xFF111827)
@@ -105,16 +106,26 @@ internal fun WishCard(
                 .testTag("wish_image_${wish.id}"),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = stringResource(R.string.wish_product_image),
-                color = CardSecondaryText,
-                style = TextStyle(
-                    fontFamily = Inter,
-                    fontWeight = FontWeight.Normal,
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
-                ),
-            )
+            val photoUri = wish.photoUriStrings.firstOrNull()
+            if (photoUri == null) {
+                Text(
+                    text = stringResource(R.string.wish_product_image),
+                    color = CardSecondaryText,
+                    style = TextStyle(
+                        fontFamily = Inter,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                    ),
+                )
+            } else {
+                AsyncImage(
+                    model = photoUri,
+                    contentDescription = stringResource(R.string.wish_product_image),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
 
         WishDetails(wish = wish, colors = colors)
@@ -206,9 +217,10 @@ private fun WishCardHeader(
             ),
             modifier = Modifier.weight(1f),
         )
+        val noEndTime = wish.endsAt == null
         Text(
             text = deadlineLabel(wish.endsAt, referenceTime),
-            color = colors.deadlineText,
+            color = if (noEndTime) CardSecondaryText else colors.deadlineText,
             style = TextStyle(
                 fontFamily = Inter,
                 fontWeight = FontWeight.Medium,
@@ -216,7 +228,10 @@ private fun WishCardHeader(
                 lineHeight = 14.sp,
             ),
             modifier = Modifier
-                .background(colors.deadlineBackground, RoundedCornerShape(10.dp))
+                .background(
+                    if (noEndTime) ImagePlaceholder else colors.deadlineBackground,
+                    RoundedCornerShape(10.dp),
+                )
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }
@@ -241,7 +256,7 @@ private fun WishDetails(
         )
         Spacer(Modifier.weight(1f))
         Text(
-            text = wish.formattedPrice(),
+            text = formatUsdPrice(wish.priceMinorUnits),
             color = CardText,
             style = cardPriceStyle(),
         )
@@ -354,7 +369,8 @@ private fun unifiedCardColors() = WishCardColors(
 )
 
 @Composable
-private fun deadlineLabel(endsAt: Instant, referenceTime: Instant): String {
+private fun deadlineLabel(endsAt: Instant?, referenceTime: Instant): String {
+    if (endsAt == null) return stringResource(R.string.wish_no_end_time)
     val remainingMinutes = Duration.between(referenceTime, endsAt).toMinutes()
     if (remainingMinutes <= 0) return stringResource(R.string.wish_ended)
 
@@ -371,15 +387,6 @@ private fun deadlineLabel(endsAt: Instant, referenceTime: Instant): String {
         hours > 0 -> stringResource(R.string.wish_ends_hours, hours)
         else -> stringResource(R.string.wish_ends_minutes, minutes)
     }
-}
-
-private fun Wish.formattedPrice(): String {
-    val formatter = NumberFormat.getCurrencyInstance(Locale.US).apply {
-        currency = Currency.getInstance(currencyCode)
-        minimumFractionDigits = 0
-        maximumFractionDigits = 0
-    }
-    return formatter.format(priceMinorUnits / 100.0)
 }
 
 @Composable
@@ -399,6 +406,7 @@ private fun WishCategory.label(): String = stringResource(
         WishCategory.Home -> R.string.category_home
         WishCategory.Food -> R.string.category_food
         WishCategory.Hobby -> R.string.category_hobby
+        WishCategory.Other -> R.string.category_other
     },
 )
 

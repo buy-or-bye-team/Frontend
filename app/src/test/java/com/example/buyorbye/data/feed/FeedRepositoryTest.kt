@@ -285,6 +285,68 @@ class FeedRepositoryTest {
         assertEquals(38, recreated.getWishes().first().byeVotes)
     }
 
+    @Test
+    fun createdWishesUseStableUniqueIdsAndApprovedInitialValues() {
+        val repository = MockFeedRepository(fixedClock)
+        val request = CreateWishRequest(
+            authorNickname = "me",
+            scope = FeedScope.Public,
+            category = WishCategory.Other,
+            title = "A new wish",
+            priceMinorUnits = 24_999,
+            currencyCode = "USD",
+            description = "Optional",
+            photoUriStrings = listOf("content://photo"),
+            endsAt = null,
+        )
+
+        val first = repository.createWish(request)
+        val second = repository.createWish(request.copy(title = "Second"))
+
+        assertEquals("new-wish-1", first.id)
+        assertEquals("new-wish-2", second.id)
+        assertEquals(6, repository.getWishes().size)
+        assertEquals("me", first.authorNickname)
+        assertEquals(WishCategory.Other, first.category)
+        assertEquals(0, first.buyVotes)
+        assertEquals(0, first.byeVotes)
+        assertEquals(0, first.commentCount)
+        assertEquals(null, first.localVote)
+        assertEquals(null, first.endsAt)
+        assertEquals(referenceTime, first.createdAt)
+        assertEquals(listOf("content://photo"), first.photoUriStrings)
+    }
+
+    @Test
+    fun endingSoonPlacesNoEndTimeAfterDatedWishesWithIdTieBreaking() {
+        val datedB = wish(id = "b", endsAt = referenceTime.plusSeconds(10))
+        val datedA = wish(id = "a", endsAt = referenceTime.plusSeconds(10))
+        val noEndZ = wish(id = "z", endsAt = null)
+        val noEndC = wish(id = "c", endsAt = null)
+
+        assertEquals(
+            listOf("a", "b", "c", "z"),
+            sortWishes(listOf(noEndZ, datedB, noEndC, datedA), FeedSortOption.EndingSoon)
+                .map { it.id },
+        )
+    }
+
+    @Test
+    fun otherCategoryIsVisibleThroughAllButNotExistingSpecificFilters() {
+        val other = wish(id = "other").copy(category = WishCategory.Other)
+        assertEquals(
+            listOf("other"),
+            filterAndSortWishes(
+                listOf(other), FeedScope.Public, FeedCategoryFilter.All, FeedSortOption.Newest,
+            ).map { it.id },
+        )
+        assertTrue(
+            filterAndSortWishes(
+                listOf(other), FeedScope.Public, FeedCategoryFilter.Electronics, FeedSortOption.Newest,
+            ).isEmpty(),
+        )
+    }
+
     private fun ids(wishes: List<Wish>, option: FeedSortOption): List<String> =
         sortWishes(wishes, option).map { it.id }
 
@@ -319,7 +381,7 @@ class FeedRepositoryTest {
         buyVotes: Int = totalVotes / 2,
         byeVotes: Int = totalVotes - buyVotes,
         createdAt: Instant = referenceTime,
-        endsAt: Instant = referenceTime.plusSeconds(60),
+        endsAt: Instant? = referenceTime.plusSeconds(60),
     ) = Wish(
         id = id,
         authorNickname = "tester",
