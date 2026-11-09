@@ -65,7 +65,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -98,6 +100,8 @@ private val PlaceholderColor = Color(0xFF9CA3AF)
 private val SecondaryText = Color(0xFF6B7280)
 private val AccentColor = Color(0xFF4F46E5)
 private val TipBackground = Color(0xFFFFE5F3)
+private val FeedbackErrorColor = Color(0xFFB91C1C)
+private val FeedbackSuccessColor = Color(0xFF15803D)
 
 @Composable
 fun SignUpRoute(
@@ -184,6 +188,18 @@ fun SignUpScreen(
     modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
+    val nicknameFeedback = uiState.nicknameError ?: when (uiState.nicknameCheckStatus) {
+        NicknameCheckStatus.Checking -> SignUpViewModel.NICKNAME_CHECKING_MESSAGE
+        NicknameCheckStatus.Available -> SignUpViewModel.NICKNAME_AVAILABLE_MESSAGE
+        NicknameCheckStatus.Unavailable -> SignUpViewModel.NICKNAME_UNAVAILABLE_MESSAGE
+        NicknameCheckStatus.NotChecked, NicknameCheckStatus.Error -> null
+    }
+    val nicknameFeedbackColor = when {
+        uiState.nicknameError != null -> FeedbackErrorColor
+        uiState.nicknameCheckStatus == NicknameCheckStatus.Available -> FeedbackSuccessColor
+        uiState.nicknameCheckStatus == NicknameCheckStatus.Unavailable -> FeedbackErrorColor
+        else -> SecondaryText
+    }
     val emailFocusRequester = remember { FocusRequester() }
     val passwordFocusRequester = remember { FocusRequester() }
     val confirmPasswordFocusRequester = remember { FocusRequester() }
@@ -225,6 +241,8 @@ fun SignUpScreen(
                     enabled = !uiState.isLoading,
                     checkEnabled = !uiState.isLoading &&
                         uiState.nicknameCheckStatus != NicknameCheckStatus.Checking,
+                    feedbackMessage = nicknameFeedback,
+                    feedbackColor = nicknameFeedbackColor,
                     onCheckClick = onNicknameCheck,
                     keyboardActions = KeyboardActions(
                         onNext = { emailFocusRequester.requestFocus() },
@@ -245,6 +263,8 @@ fun SignUpScreen(
                         onNext = { passwordFocusRequester.requestFocus() },
                     ),
                     focusRequester = emailFocusRequester,
+                    feedbackMessage = uiState.emailError,
+                    feedbackTag = "email_feedback",
                 )
 
                 SignUpTextField(
@@ -265,6 +285,8 @@ fun SignUpScreen(
                     isPasswordVisible = uiState.isPasswordVisible,
                     onPasswordVisibilityChange = onPasswordVisibilityChange,
                     visibilityTagPrefix = "signup_password",
+                    feedbackMessage = uiState.passwordError,
+                    feedbackTag = "password_feedback",
                 )
 
                 SignUpTextField(
@@ -288,6 +310,8 @@ fun SignUpScreen(
                     isPasswordVisible = uiState.isConfirmPasswordVisible,
                     onPasswordVisibilityChange = onConfirmPasswordVisibilityChange,
                     visibilityTagPrefix = "signup_confirm_password",
+                    feedbackMessage = uiState.confirmPasswordError,
+                    feedbackTag = "confirm_password_feedback",
                 )
 
                 SignUpTip()
@@ -407,6 +431,8 @@ private fun NicknameInputRow(
     onValueChange: (String) -> Unit,
     enabled: Boolean,
     checkEnabled: Boolean,
+    feedbackMessage: String?,
+    feedbackColor: Color,
     onCheckClick: () -> Unit,
     keyboardActions: KeyboardActions,
 ) {
@@ -462,6 +488,9 @@ private fun NicknameInputRow(
                 )
             }
         }
+        if (feedbackMessage != null) {
+            InlineFeedback(feedbackMessage, feedbackColor, "nickname_feedback")
+        }
     }
 }
 
@@ -479,6 +508,8 @@ private fun SignUpTextField(
     isPasswordVisible: Boolean = false,
     onPasswordVisibilityChange: () -> Unit = {},
     visibilityTagPrefix: String = "",
+    feedbackMessage: String? = null,
+    feedbackTag: String = "",
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -514,7 +545,28 @@ private fun SignUpTextField(
                     },
                 ),
         )
+        if (feedbackMessage != null) {
+            InlineFeedback(feedbackMessage, FeedbackErrorColor, feedbackTag)
+        }
     }
+}
+
+@Composable
+private fun InlineFeedback(message: String, color: Color, tag: String) {
+    Text(
+        text = message,
+        color = color,
+        style = TextStyle(
+            fontFamily = Inter,
+            fontWeight = FontWeight.Normal,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(tag)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 @Composable

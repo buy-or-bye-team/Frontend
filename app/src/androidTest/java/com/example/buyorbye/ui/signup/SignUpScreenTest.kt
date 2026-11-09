@@ -9,22 +9,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
@@ -199,20 +195,13 @@ class SignUpScreenTest {
         composeRule.onNodeWithContentDescription("Nickname")
             .performTextInput("freshname")
         composeRule.onNodeWithText("Check").performClick()
-        waitForText(SignUpViewModel.NICKNAME_AVAILABLE_MESSAGE)
+        waitForFeedback("nickname_feedback", SignUpViewModel.NICKNAME_AVAILABLE_MESSAGE)
         assertEquals(NicknameCheckStatus.Available, viewModel.uiState.value.nicknameCheckStatus)
-        composeRule.onNode(
-            SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss) and
-                hasAnyDescendant(hasText(SignUpViewModel.NICKNAME_AVAILABLE_MESSAGE)),
-            useUnmergedTree = true,
-        ).assertIsDisplayed().performSemanticsAction(SemanticsActions.Dismiss)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(SignUpViewModel.NICKNAME_AVAILABLE_MESSAGE)
-            .assertDoesNotExist()
 
         composeRule.onNodeWithContentDescription("Nickname")
             .performTextReplacement("takenuser")
         composeRule.onNodeWithContentDescription("Nickname").assertTextEquals("takenuser")
+        composeRule.onNodeWithTag("nickname_feedback").assertDoesNotExist()
         composeRule.runOnIdle {
             assertEquals(
                 NicknameCheckStatus.NotChecked,
@@ -228,7 +217,7 @@ class SignUpScreenTest {
             NicknameCheckStatus.Unavailable,
             viewModel.uiState.value.nicknameCheckStatus,
         )
-        waitForText(SignUpViewModel.NICKNAME_UNAVAILABLE_MESSAGE)
+        waitForFeedback("nickname_feedback", SignUpViewModel.NICKNAME_UNAVAILABLE_MESSAGE)
     }
 
     @Test
@@ -247,9 +236,54 @@ class SignUpScreenTest {
         }
 
         composeRule.onNodeWithTag("create_account").performClick()
-        waitForText(SignUpValidator.NICKNAME_REQUIRED)
+        waitForFeedback("nickname_feedback", SignUpValidator.NICKNAME_REQUIRED)
+        composeRule.onNodeWithTag("email_feedback").assertDoesNotExist()
 
-        prepareValidState(viewModel, email = "user@example.com")
+        composeRule.onNodeWithContentDescription("Nickname").performTextInput("a")
+        composeRule.onNodeWithTag("nickname_feedback").assertDoesNotExist()
+        composeRule.onNodeWithTag("nickname_check").performClick()
+        waitForFeedback("nickname_feedback", SignUpValidator.NICKNAME_LENGTH)
+
+        composeRule.onNodeWithContentDescription("Nickname").performTextReplacement("freshname")
+        composeRule.onNodeWithTag("nickname_feedback").assertDoesNotExist()
+        composeRule.onNodeWithTag("create_account").performClick()
+        waitForFeedback("nickname_feedback", SignUpValidator.NICKNAME_CHECK_REQUIRED)
+
+        composeRule.onNodeWithTag("nickname_check").performClick()
+        waitForFeedback("nickname_feedback", SignUpViewModel.NICKNAME_AVAILABLE_MESSAGE)
+        composeRule.onNodeWithTag("create_account").performClick()
+        waitForFeedback("email_feedback", SignUpValidator.EMAIL_REQUIRED)
+
+        composeRule.onNodeWithContentDescription("Email").performTextInput("bad")
+        composeRule.onNodeWithTag("email_feedback").assertDoesNotExist()
+        composeRule.onNodeWithTag("create_account").performClick()
+        waitForFeedback("email_feedback", SignUpValidator.INVALID_EMAIL)
+
+        composeRule.onNodeWithContentDescription("Email")
+            .performTextReplacement("user@example.com")
+        composeRule.onNodeWithTag("email_feedback").assertDoesNotExist()
+        composeRule.onNodeWithTag("create_account").performClick()
+        waitForFeedback("password_feedback", SignUpValidator.PASSWORD_REQUIRED)
+
+        composeRule.onNodeWithContentDescription("Password").performTextInput("short")
+        composeRule.onNodeWithTag("password_feedback").assertDoesNotExist()
+        composeRule.onNodeWithTag("create_account").performClick()
+        waitForFeedback("password_feedback", SignUpValidator.PASSWORD_LENGTH)
+
+        composeRule.onNodeWithContentDescription("Password").performTextReplacement("password")
+        composeRule.onNodeWithTag("password_feedback").assertDoesNotExist()
+        composeRule.onNodeWithTag("create_account").performClick()
+        waitForFeedback("confirm_password_feedback", SignUpValidator.CONFIRM_PASSWORD_REQUIRED)
+
+        composeRule.onNodeWithContentDescription("Confirm password")
+            .performTextInput("different")
+        composeRule.onNodeWithTag("confirm_password_feedback").assertDoesNotExist()
+        composeRule.onNodeWithTag("create_account").performClick()
+        waitForFeedback("confirm_password_feedback", SignUpValidator.PASSWORDS_DO_NOT_MATCH)
+
+        composeRule.onNodeWithContentDescription("Confirm password")
+            .performTextReplacement("password")
+        composeRule.onNodeWithTag("confirm_password_feedback").assertDoesNotExist()
         composeRule.onNodeWithTag("create_account").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) { successCount.get() == 1 }
         assertEquals(1, successCount.get())
@@ -271,11 +305,32 @@ class SignUpScreenTest {
         }
 
         prepareValidState(viewModel, email = MockSignUpRepository.MOCK_FAILURE_EMAIL)
-        waitForText(SignUpViewModel.NICKNAME_AVAILABLE_MESSAGE)
-        waitForTextToDisappear(SignUpViewModel.NICKNAME_AVAILABLE_MESSAGE)
+        waitForFeedback("nickname_feedback", SignUpViewModel.NICKNAME_AVAILABLE_MESSAGE)
         composeRule.onNodeWithTag("create_account").performClick()
         waitForText(MockSignUpRepository.MOCK_FAILURE_MESSAGE)
         assertEquals(false, viewModel.uiState.value.isLoading)
+    }
+
+    @Test
+    fun checkingAndNicknameRequestFailureUseDifferentFeedbackSurfaces() {
+        val viewModel = SignUpViewModel(MockSignUpRepository(delayMillis = 600))
+
+        composeRule.setContent {
+            BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
+                SignUpRoute(onBack = {}, onSignUpSuccess = {}, viewModel = viewModel)
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Nickname").performTextInput("erroruser")
+        composeRule.onNodeWithTag("nickname_check").performClick()
+        waitForFeedback("nickname_feedback", SignUpViewModel.NICKNAME_CHECKING_MESSAGE)
+        composeRule.onNodeWithTag("nickname_check").assertIsNotEnabled()
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            viewModel.uiState.value.nicknameCheckStatus == NicknameCheckStatus.Error
+        }
+        composeRule.onNodeWithTag("nickname_feedback").assertDoesNotExist()
+        waitForText(MockSignUpRepository.MOCK_NICKNAME_CHECK_ERROR_MESSAGE)
     }
 
     private fun prepareValidState(viewModel: SignUpViewModel, email: String) {
@@ -298,10 +353,11 @@ class SignUpScreenTest {
         composeRule.onNodeWithText(text).assertIsDisplayed()
     }
 
-    private fun waitForTextToDisappear(text: String) {
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()
+    private fun waitForFeedback(tag: String, message: String) {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag(tag).assertTextEquals(message).assertIsDisplayed()
     }
 
     private fun assertFormEdges(minimumWidthRatio: Float) {

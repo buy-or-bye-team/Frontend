@@ -33,6 +33,10 @@ data class SignUpUiState(
     val confirmPassword: String = "",
     val photoUri: Uri? = null,
     val nicknameCheckStatus: NicknameCheckStatus = NicknameCheckStatus.NotChecked,
+    val nicknameError: String? = null,
+    val emailError: String? = null,
+    val passwordError: String? = null,
+    val confirmPasswordError: String? = null,
     val isLoading: Boolean = false,
     val isPasswordVisible: Boolean = false,
     val isConfirmPasswordVisible: Boolean = false,
@@ -64,23 +68,24 @@ class SignUpViewModel(
             it.copy(
                 nickname = nickname,
                 nicknameCheckStatus = NicknameCheckStatus.NotChecked,
+                nicknameError = null,
             )
         }
     }
 
     fun onEmailChange(email: String) {
         if (_uiState.value.isLoading) return
-        _uiState.update { it.copy(email = email) }
+        _uiState.update { it.copy(email = email, emailError = null) }
     }
 
     fun onPasswordChange(password: String) {
         if (_uiState.value.isLoading) return
-        _uiState.update { it.copy(password = password) }
+        _uiState.update { it.copy(password = password, passwordError = null) }
     }
 
     fun onConfirmPasswordChange(confirmPassword: String) {
         if (_uiState.value.isLoading) return
-        _uiState.update { it.copy(confirmPassword = confirmPassword) }
+        _uiState.update { it.copy(confirmPassword = confirmPassword, confirmPasswordError = null) }
     }
 
     fun onPhotoSelected(uri: Uri) {
@@ -109,18 +114,22 @@ class SignUpViewModel(
         val nickname = currentState.nickname
         val validationError = SignUpValidator.validateNickname(nickname)
         if (validationError != null) {
-            sendMessage(validationError)
+            _uiState.update { it.copy(nicknameError = validationError) }
             return
         }
 
-        _uiState.update { it.copy(nicknameCheckStatus = NicknameCheckStatus.Checking) }
+        _uiState.update {
+            it.copy(
+                nicknameCheckStatus = NicknameCheckStatus.Checking,
+                nicknameError = null,
+            )
+        }
         nicknameCheckJob = viewModelScope.launch {
             when (val result = signUpRepository.checkNickname(nickname)) {
                 NicknameAvailabilityResult.Available -> {
                     updateNicknameResultIfCurrent(
                         nickname = nickname,
                         status = NicknameCheckStatus.Available,
-                        message = NICKNAME_AVAILABLE_MESSAGE,
                     )
                 }
 
@@ -128,7 +137,6 @@ class SignUpViewModel(
                     updateNicknameResultIfCurrent(
                         nickname = nickname,
                         status = NicknameCheckStatus.Unavailable,
-                        message = NICKNAME_UNAVAILABLE_MESSAGE,
                     )
                 }
 
@@ -155,12 +163,14 @@ class SignUpViewModel(
             confirmPassword = currentState.confirmPassword,
         )
         if (validationError != null) {
-            sendMessage(validationError)
+            _uiState.update { it.withValidationError(validationError) }
             return
         }
 
         val normalizedEmail = currentState.email.trim()
-        _uiState.update { it.copy(email = normalizedEmail, isLoading = true) }
+        _uiState.update {
+            it.clearValidationErrors().copy(email = normalizedEmail, isLoading = true)
+        }
         signUpJob = viewModelScope.launch {
             when (
                 val result = signUpRepository.signUp(
@@ -191,11 +201,39 @@ class SignUpViewModel(
     private fun updateNicknameResultIfCurrent(
         nickname: String,
         status: NicknameCheckStatus,
-        message: String,
+        message: String? = null,
     ) {
         if (_uiState.value.nickname != nickname) return
         _uiState.update { it.copy(nicknameCheckStatus = status) }
-        sendMessage(message)
+        if (message != null) sendMessage(message)
+    }
+
+    private fun SignUpUiState.clearValidationErrors() = copy(
+        nicknameError = null,
+        emailError = null,
+        passwordError = null,
+        confirmPasswordError = null,
+    )
+
+    private fun SignUpUiState.withValidationError(message: String): SignUpUiState {
+        val cleared = clearValidationErrors()
+        return when (message) {
+            SignUpValidator.NICKNAME_REQUIRED,
+            SignUpValidator.NICKNAME_LENGTH,
+            SignUpValidator.NICKNAME_CHECK_REQUIRED -> cleared.copy(nicknameError = message)
+
+            SignUpValidator.EMAIL_REQUIRED,
+            SignUpValidator.INVALID_EMAIL -> cleared.copy(emailError = message)
+
+            SignUpValidator.PASSWORD_REQUIRED,
+            SignUpValidator.PASSWORD_LENGTH -> cleared.copy(passwordError = message)
+
+            SignUpValidator.CONFIRM_PASSWORD_REQUIRED,
+            SignUpValidator.PASSWORDS_DO_NOT_MATCH ->
+                cleared.copy(confirmPasswordError = message)
+
+            else -> error("Unmapped sign-up validation message: $message")
+        }
     }
 
     private fun sendMessage(message: String) {
@@ -205,6 +243,7 @@ class SignUpViewModel(
     companion object {
         const val NICKNAME_AVAILABLE_MESSAGE = "Nickname is available."
         const val NICKNAME_UNAVAILABLE_MESSAGE = "Nickname is unavailable."
+        const val NICKNAME_CHECKING_MESSAGE = "Checking availability..."
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
