@@ -54,8 +54,9 @@ private enum class BottomItem { Home, Friends, Alerts, My }
 fun AlertsScreen(
     alerts: List<AlertItem>,
     modifier: Modifier = Modifier,
+    showBottomNavigation: Boolean = true,
 ) {
-    AlertsScreenContent(alerts, modifier, initialExpandedIds = emptyList())
+    AlertsScreenContent(alerts, modifier, initialExpandedIds = emptyList(), showBottomNavigation)
 }
 
 @Composable
@@ -63,6 +64,7 @@ private fun AlertsScreenContent(
     alerts: List<AlertItem>,
     modifier: Modifier,
     initialExpandedIds: List<String>,
+    showBottomNavigation: Boolean = true,
 ) {
     var expandedIds by rememberSaveable { mutableStateOf(ArrayList(initialExpandedIds)) }
     var readIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
@@ -98,7 +100,7 @@ private fun AlertsScreenContent(
                 )
             }
         }
-        AlertsBottomNavigation()
+        if (showBottomNavigation) AlertsBottomNavigation()
     }
 }
 

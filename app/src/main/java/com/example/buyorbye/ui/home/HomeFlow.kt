@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,6 +27,8 @@ fun HomeFlow(
     viewModel: HomeFeedViewModel = viewModel(factory = HomeFeedViewModel.Factory),
     newWishViewModel: NewWishViewModel = viewModel(factory = NewWishViewModel.Factory),
     homeListState: LazyListState = rememberLazyListState(),
+    onAuthorClick: (String) -> Unit = {},
+    onHomeRootChanged: (Boolean) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedWishId by rememberSaveable { mutableStateOf(initialSelectedWishId) }
@@ -33,6 +36,7 @@ fun HomeFlow(
     val selectedWish = selectedWishId?.let { wishId ->
         uiState.allWishes.firstOrNull { wish -> wish.id == wishId }
     }
+    SideEffect { onHomeRootChanged(!isCreatingWish && selectedWishId == null) }
 
     LaunchedEffect(selectedWishId, selectedWish) {
         if (selectedWishId != null && selectedWish == null) selectedWishId = null
@@ -82,6 +86,7 @@ fun HomeFlow(
                     onWishClick(wishId)
                 }
             },
+            onAuthorClick = onAuthorClick,
             modifier = modifier,
             viewModel = viewModel,
             listState = homeListState,

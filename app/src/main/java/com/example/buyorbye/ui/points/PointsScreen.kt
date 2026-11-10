@@ -35,13 +35,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.buyorbye.ui.theme.BuyOrByeTheme
+import com.example.buyorbye.ui.theme.BalanceCardBackground
 import com.example.buyorbye.ui.theme.NotoSansKr
 
 private val PrimaryText = Color(0xFF111827)
 private val BackArrow = Color(0xFF1F2937)
 private val SecondaryText = Color(0xFF6B7280)
 private val MutedText = Color(0xFF9CA3AF)
-private val PointCardBackground = Color(0xFFFFE5F3).copy(alpha = 0.27f)
+private val PointCardBackground = BalanceCardBackground.copy(alpha = 0.27f)
 
 @Composable
 fun PointsScreen(
@@ -106,7 +107,7 @@ private fun PointBalanceCard(balance: String) {
         modifier = Modifier
             .fillMaxWidth()
             .height(98.dp)
-            .background(PointCardBackground, RoundedCornerShape(16.dp))
+            .background(BalanceCardBackground, RoundedCornerShape(16.dp))
             .padding(20.dp),
         verticalArrangement = Arrangement.Center,
     ) {

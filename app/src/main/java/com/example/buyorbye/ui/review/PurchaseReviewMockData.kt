@@ -6,6 +6,11 @@ data class PurchaseReviewProduct(
 )
 
 object PurchaseReviewMockData {
+    fun forMyWishId(myWishId: String): PurchaseReviewProduct? = when (myWishId) {
+        "my-wish-airpods" -> product
+        else -> null
+    }
+
     val product = PurchaseReviewProduct(
         name = "AirPods Pro (2nd gen)",
         result = "Result: Buy 62%",
