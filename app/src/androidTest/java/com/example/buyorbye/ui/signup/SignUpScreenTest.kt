@@ -25,8 +25,13 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import com.example.buyorbye.data.auth.MockSignUpRepository
+import com.example.buyorbye.data.auth.NicknameAvailabilityResult
+import com.example.buyorbye.data.auth.SignUpRepository
+import com.example.buyorbye.data.auth.SignUpResult
 import com.example.buyorbye.ui.theme.BuyOrByeTheme
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -313,7 +318,18 @@ class SignUpScreenTest {
 
     @Test
     fun checkingAndNicknameRequestFailureUseDifferentFeedbackSurfaces() {
-        val viewModel = SignUpViewModel(MockSignUpRepository(delayMillis = 600))
+        val requestStarted = CompletableDeferred<String>()
+        val nicknameResult = CompletableDeferred<NicknameAvailabilityResult>()
+        val repository = object : SignUpRepository {
+            override suspend fun checkNickname(nickname: String): NicknameAvailabilityResult {
+                requestStarted.complete(nickname)
+                return nicknameResult.await()
+            }
+
+            override suspend fun signUp(nickname: String, email: String, password: String): SignUpResult =
+                error("Sign up is not expected in this test")
+        }
+        val viewModel = SignUpViewModel(repository)
 
         composeRule.setContent {
             BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
@@ -323,9 +339,15 @@ class SignUpScreenTest {
 
         composeRule.onNodeWithContentDescription("Nickname").performTextInput("erroruser")
         composeRule.onNodeWithTag("nickname_check").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { requestStarted.isCompleted }
+        assertEquals("erroruser", runBlocking { requestStarted.await() })
+        assertEquals(NicknameCheckStatus.Checking, viewModel.uiState.value.nicknameCheckStatus)
         waitForFeedback("nickname_feedback", SignUpViewModel.NICKNAME_CHECKING_MESSAGE)
         composeRule.onNodeWithTag("nickname_check").assertIsNotEnabled()
 
+        nicknameResult.complete(
+            NicknameAvailabilityResult.Failure(MockSignUpRepository.MOCK_NICKNAME_CHECK_ERROR_MESSAGE),
+        )
         composeRule.waitUntil(timeoutMillis = 5_000) {
             viewModel.uiState.value.nicknameCheckStatus == NicknameCheckStatus.Error
         }
