@@ -1,0 +1,42 @@
+package com.example.buyorbye.ui.profile
+
+object UserProfileMockData {
+    // Display-only Profile fixtures; these counts and rows are not derived from Feed or Friends.
+    val mina = UserProfileUiData(
+        userId = "mina",
+        nickname = "@mina",
+        bio = "Gadget lover. I always ask before I buy.",
+        avatarLabel = null,
+        wishesCount = 18,
+        followersCount = 124,
+        followingCount = 87,
+        wishes = listOf(
+            UserProfileWishUiData(
+                id = "profile-airpods",
+                name = "AirPods Pro (2nd gen)",
+                summary = "Buy 62% · 12 comments",
+                isVoted = false,
+            ),
+            UserProfileWishUiData(
+                id = "profile-vacuum",
+                name = "Budget robot vacuum",
+                summary = "Bye 65% · 8 comments",
+                isVoted = true,
+            ),
+        ),
+        reviews = listOf(
+            UserProfileReviewUiData(
+                id = "profile-review-airpods",
+                productName = "AirPods Pro (2nd gen)",
+                purchaseStatus = "Bought",
+                review = "Great sound and noise cancelling.",
+            ),
+            UserProfileReviewUiData(
+                id = "profile-review-vacuum",
+                productName = "Budget robot vacuum",
+                purchaseStatus = "Did not buy",
+                review = "I decided to wait for a quieter model.",
+            ),
+        ),
+    )
+}
