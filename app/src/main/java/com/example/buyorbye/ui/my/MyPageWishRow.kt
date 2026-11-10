@@ -2,6 +2,7 @@ package com.example.buyorbye.ui.my
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,7 +34,7 @@ private val ReviewBorder = Color(0xFFD1D5DB)
 private val ReviewText = Color(0xFF374151)
 
 @Composable
-internal fun MyPageWishRow(wish: MyPageWish) {
+internal fun MyPageWishRow(wish: MyPageWish, onReviewClick: (() -> Unit)? = null) {
     Row(
         modifier = Modifier.fillMaxWidth().height(72.dp).testTag("my_wish_row_${wish.id}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -63,6 +65,7 @@ internal fun MyPageWishRow(wish: MyPageWish) {
             modifier = Modifier.width(72.dp).height(31.dp)
                 .background(Color.White, RoundedCornerShape(10.dp))
                 .border(1.dp, ReviewBorder, RoundedCornerShape(10.dp))
+                .then(onReviewClick?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier)
                 .testTag("my_review_${wish.id}"),
             contentAlignment = Alignment.Center,
         ) {

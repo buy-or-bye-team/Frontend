@@ -73,6 +73,7 @@ fun FriendsScreen(
     modifier: Modifier = Modifier,
     followState: FollowState? = null,
     onUserClick: (String) -> Unit = {},
+    showBottomNavigation: Boolean = true,
 ) {
     var selectedTabName by rememberSaveable { mutableStateOf(FriendsTab.Following.name) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -162,7 +163,7 @@ fun FriendsScreen(
             }
             Spacer(Modifier.height(12.dp))
         }
-        FriendsBottomNavigation()
+        if (showBottomNavigation) FriendsBottomNavigation()
     }
 }
 

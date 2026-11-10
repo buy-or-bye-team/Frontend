@@ -1,0 +1,193 @@
+package com.example.buyorbye.ui.navigation
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import androidx.navigation.navOptions
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import com.example.buyorbye.ui.alerts.AlertsMockData
+import com.example.buyorbye.ui.alerts.AlertsScreen
+import com.example.buyorbye.ui.components.ConfirmationDialog
+import com.example.buyorbye.ui.follow.rememberFollowState
+import com.example.buyorbye.ui.friends.FriendsMockData
+import com.example.buyorbye.ui.friends.FriendsScreen
+import com.example.buyorbye.ui.home.HomeFlow
+import com.example.buyorbye.ui.my.MyPageMockData
+import com.example.buyorbye.ui.my.MyPageScreen
+import com.example.buyorbye.ui.points.PointsMockData
+import com.example.buyorbye.ui.points.PointsScreen
+import com.example.buyorbye.ui.profile.UserProfileMockData
+import com.example.buyorbye.ui.profile.UserProfileScreen
+import com.example.buyorbye.ui.review.PurchaseReviewMockData
+import com.example.buyorbye.ui.review.PurchaseReviewScreen
+import kotlinx.coroutines.launch
+
+internal enum class MainTab(val route: String) {
+    Home("home"), Friends("friends"), Alerts("alerts"), My("my"),
+}
+
+private const val ProfileRoute = "profile/{userId}"
+private const val PointsRoute = "points"
+private const val ReviewRoute = "review/{myWishId}"
+private const val ReviewUnavailable = "Review information is unavailable."
+
+@Composable
+fun MainNavigation(
+    onLogout: () -> Unit,
+    onNewWishClick: () -> Unit = {},
+    onWishClick: (String) -> Unit = {},
+) {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val selectedTab = MainTab.entries.firstOrNull { it.route == currentRoute }
+    var homeRootVisible by remember { mutableStateOf(true) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val followState = rememberFollowState(
+        FriendsMockData.users.filter { it.initiallyFollowing }.map { it.id }.toSet(),
+    )
+
+    fun selectTab(tab: MainTab) {
+        if (currentRoute == tab.route) return
+        navController.navigate(tab.route, navOptions {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        })
+    }
+
+    fun openProfile(userId: String) {
+        if (UserProfileMockData.forUserId(userId) != null) {
+            navController.navigate("profile/${Uri.encode(userId)}")
+        }
+    }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets(0),
+        containerColor = Color.White,
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            if (selectedTab != null && (selectedTab != MainTab.Home || homeRootVisible)) {
+                MainBottomBar(selectedTab, onSelect = ::selectTab)
+            }
+        },
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = MainTab.Home.route,
+            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
+        ) {
+            composable(MainTab.Home.route) {
+                HomeFlow(
+                    onNewWishClick = onNewWishClick,
+                    onWishClick = onWishClick,
+                    onAuthorClick = ::openProfile,
+                    onHomeRootChanged = { homeRootVisible = it },
+                )
+            }
+            composable(MainTab.Friends.route) {
+                BackHandler(enabled = currentRoute == MainTab.Friends.route) { selectTab(MainTab.Home) }
+                FriendsScreen(
+                    users = FriendsMockData.users,
+                    followState = followState,
+                    onUserClick = ::openProfile,
+                    showBottomNavigation = false,
+                )
+            }
+            composable(MainTab.Alerts.route) {
+                BackHandler(enabled = currentRoute == MainTab.Alerts.route) { selectTab(MainTab.Home) }
+                AlertsScreen(AlertsMockData.alerts, showBottomNavigation = false)
+            }
+            composable(MainTab.My.route) {
+                BackHandler(enabled = currentRoute == MainTab.My.route) { selectTab(MainTab.Home) }
+                MyPageScreen(
+                    data = MyPageMockData.sample.copy(followingCount = followState.followingIds.size),
+                    showBottomNavigation = false,
+                    onPointsClick = { navController.navigate(PointsRoute) },
+                    onReviewClick = { myWishId ->
+                        if (PurchaseReviewMockData.forMyWishId(myWishId) != null) {
+                            snackbar.currentSnackbarData?.dismiss()
+                            navController.navigate("review/${Uri.encode(myWishId)}")
+                        } else {
+                            snackbar.currentSnackbarData?.dismiss()
+                            scope.launch { snackbar.showSnackbar(ReviewUnavailable) }
+                        }
+                    },
+                    onLogoutClick = { showLogoutDialog = true },
+                )
+            }
+            composable(
+                route = ProfileRoute,
+                arguments = listOf(navArgument("userId") { type = NavType.StringType }),
+            ) { entry ->
+                val userId = entry.arguments?.getString("userId").orEmpty()
+                val data = UserProfileMockData.forUserId(userId)
+                if (data != null) {
+                    UserProfileScreen(
+                        data = data,
+                        isFollowing = followState.isFollowing(userId),
+                        onFollowToggle = followState::toggle,
+                        onBack = { navController.popBackStack() },
+                        displayFollowersCount = followState.displayFollowers(userId, data.followersCount),
+                    )
+                } else {
+                    LaunchedEffect(userId) { navController.popBackStack() }
+                }
+            }
+            composable(PointsRoute) {
+                PointsScreen(PointsMockData.sample, onBack = { navController.popBackStack() })
+            }
+            composable(
+                route = ReviewRoute,
+                arguments = listOf(navArgument("myWishId") { type = NavType.StringType }),
+            ) { entry ->
+                val myWishId = entry.arguments?.getString("myWishId").orEmpty()
+                val product = PurchaseReviewMockData.forMyWishId(myWishId)
+                if (product != null) {
+                    PurchaseReviewScreen(product, onBack = { navController.popBackStack() })
+                } else {
+                    LaunchedEffect(myWishId) {
+                        navController.popBackStack()
+                        scope.launch { snackbar.showSnackbar(ReviewUnavailable) }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLogoutDialog) {
+        ConfirmationDialog(
+            title = "Log out?",
+            message = "Are you sure you want to log out?",
+            cancelLabel = "Cancel",
+            confirmLabel = "Log out",
+            onCancel = { showLogoutDialog = false },
+            onConfirm = { showLogoutDialog = false; onLogout() },
+            dialogTag = "logout_dialog",
+            cancelTag = "logout_cancel",
+            confirmTag = "logout_confirm",
+        )
+    }
+}

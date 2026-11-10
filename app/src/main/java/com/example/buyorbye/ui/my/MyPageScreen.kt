@@ -3,6 +3,7 @@ package com.example.buyorbye.ui.my
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.buyorbye.ui.theme.BuyOrByeTheme
+import com.example.buyorbye.ui.theme.BalanceCardBackground
 import com.example.buyorbye.ui.theme.Inter
 
 private val Primary = Color(0xFF111827)
@@ -54,19 +56,33 @@ private val Secondary = Color(0xFF6B7280)
 private val Muted = Color(0xFF9CA3AF)
 private val LightBorder = Color(0xFFE5E7EB)
 private val StatsBackground = Color(0xFFF9FAFB)
-private val PointBackground = Color(0xFFFFE5F3)
 private val Pink = Color(0xFFFF008C)
 
 private enum class MyPageTab { Wishes, Votes }
 private enum class BottomItem { Home, Friends, Alerts, My }
 
 @Composable
-fun MyPageScreen(data: MyPageUiData, modifier: Modifier = Modifier) {
-    MyPageContent(data, modifier, initialTab = MyPageTab.Wishes)
+fun MyPageScreen(
+    data: MyPageUiData,
+    modifier: Modifier = Modifier,
+    showBottomNavigation: Boolean = true,
+    onPointsClick: (() -> Unit)? = null,
+    onReviewClick: ((String) -> Unit)? = null,
+    onLogoutClick: (() -> Unit)? = null,
+) {
+    MyPageContent(data, modifier, MyPageTab.Wishes, showBottomNavigation, onPointsClick, onReviewClick, onLogoutClick)
 }
 
 @Composable
-private fun MyPageContent(data: MyPageUiData, modifier: Modifier, initialTab: MyPageTab) {
+private fun MyPageContent(
+    data: MyPageUiData,
+    modifier: Modifier,
+    initialTab: MyPageTab,
+    showBottomNavigation: Boolean,
+    onPointsClick: (() -> Unit)?,
+    onReviewClick: ((String) -> Unit)?,
+    onLogoutClick: (() -> Unit)?,
+) {
     var selectedTabName by rememberSaveable { mutableStateOf(initialTab.name) }
     val selectedTab = MyPageTab.valueOf(selectedTabName)
 
@@ -75,7 +91,7 @@ private fun MyPageContent(data: MyPageUiData, modifier: Modifier, initialTab: My
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .testTag("my_page_screen"),
     ) {
-        MyAppBar()
+        MyAppBar(onLogoutClick)
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp).testTag("my_page_content"),
@@ -85,13 +101,13 @@ private fun MyPageContent(data: MyPageUiData, modifier: Modifier, initialTab: My
             Spacer(Modifier.height(12.dp))
             MyStats(data)
             Spacer(Modifier.height(12.dp))
-            MyPointShortcut(data.balance)
+            MyPointShortcut(data.balance, onPointsClick)
             Spacer(Modifier.height(12.dp))
             MyTabs(selectedTab, onSelect = { selectedTabName = it.name })
             Spacer(Modifier.height(12.dp))
             if (selectedTab == MyPageTab.Wishes) {
                 data.wishes.forEachIndexed { index, wish ->
-                    MyPageWishRow(wish)
+                    MyPageWishRow(wish, onReviewClick?.let { callback -> { callback(wish.id) } })
                     if (index < data.wishes.lastIndex) Spacer(Modifier.height(12.dp))
                 }
             } else {
@@ -102,12 +118,12 @@ private fun MyPageContent(data: MyPageUiData, modifier: Modifier, initialTab: My
             }
             Spacer(Modifier.height(12.dp))
         }
-        MyBottomNavigation()
+        if (showBottomNavigation) MyBottomNavigation()
     }
 }
 
 @Composable
-private fun MyAppBar() {
+private fun MyAppBar(onLogoutClick: (() -> Unit)?) {
     Row(
         modifier = Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -115,7 +131,8 @@ private fun MyAppBar() {
         Text("My", color = Primary, style = myStyle(18, FontWeight.Bold))
         Spacer(Modifier.weight(1f))
         Text("Log out", color = Muted, style = myStyle(13, FontWeight.Normal),
-            modifier = Modifier.testTag("my_logout"))
+            modifier = Modifier.then(onLogoutClick?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier)
+                .testTag("my_logout"))
     }
 }
 
@@ -172,11 +189,12 @@ private fun MyStat(count: Int, label: String, modifier: Modifier, tag: String) {
 }
 
 @Composable
-private fun MyPointShortcut(balance: String) {
+private fun MyPointShortcut(balance: String, onPointsClick: (() -> Unit)?) {
     Row(
         modifier = Modifier.fillMaxWidth().height(65.dp)
-            .background(PointBackground, RoundedCornerShape(12.dp))
+            .background(BalanceCardBackground, RoundedCornerShape(12.dp))
             .padding(horizontal = 16.dp, vertical = 14.dp)
+            .then(onPointsClick?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier)
             .testTag("my_point_shortcut"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -334,6 +352,7 @@ private fun MyPageWishesPreview() {
 @Composable
 private fun MyPageVotesPreview() {
     BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
-        MyPageContent(MyPageMockData.sample, Modifier, initialTab = MyPageTab.Votes)
+        MyPageContent(MyPageMockData.sample, Modifier, initialTab = MyPageTab.Votes,
+            showBottomNavigation = true, onPointsClick = null, onReviewClick = null, onLogoutClick = null)
     }
 }

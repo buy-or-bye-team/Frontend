@@ -53,6 +53,10 @@ class LoginViewModel(
     private val _events = Channel<LoginEvent>(capacity = Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
+    fun resetForLogout() {
+        _uiState.value = LoginUiState()
+    }
+
     fun onEmailChange(email: String) {
         if (_uiState.value.isLoading) return
         _uiState.update { it.copy(email = email, errorMessage = null) }

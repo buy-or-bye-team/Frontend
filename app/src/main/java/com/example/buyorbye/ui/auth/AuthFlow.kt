@@ -5,7 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.buyorbye.ui.login.LoginRoute
+import com.example.buyorbye.ui.login.LoginViewModel
 import com.example.buyorbye.ui.signup.SignUpRoute
 
 enum class AuthScreen {
@@ -17,6 +19,7 @@ enum class AuthScreen {
 fun AuthFlow(
     onLoginSuccess: () -> Unit,
     onGoogleLoginClick: () -> Unit,
+    loginViewModel: LoginViewModel = viewModel(factory = LoginViewModel.Factory),
 ) {
     var currentScreen by rememberSaveable { mutableStateOf(AuthScreen.Login) }
 
@@ -25,6 +28,7 @@ fun AuthFlow(
             onLoginSuccess = onLoginSuccess,
             onSignUpClick = { currentScreen = AuthScreen.SignUp },
             onGoogleLoginClick = onGoogleLoginClick,
+            viewModel = loginViewModel,
         )
 
         AuthScreen.SignUp -> SignUpRoute(

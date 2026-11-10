@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,7 +40,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,7 +76,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
@@ -88,6 +85,7 @@ import com.example.buyorbye.data.feed.FeedScope
 import com.example.buyorbye.data.feed.Wish
 import com.example.buyorbye.data.feed.WishCategory
 import com.example.buyorbye.ui.theme.Inter
+import com.example.buyorbye.ui.components.ConfirmationDialog
 import java.time.Clock
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -215,94 +213,17 @@ private fun NewWishDiscardDialog(
     onCancel: () -> Unit,
     onDiscard: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onCancel) {
-        Surface(
-            modifier = Modifier.fillMaxWidth().testTag("new_wish_discard_dialog"),
-            shape = RoundedCornerShape(16.dp),
-            color = Color.White,
-            tonalElevation = 0.dp,
-            shadowElevation = 8.dp,
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.new_wish_discard_title),
-                    color = NewWishText,
-                    style = TextStyle(
-                        fontFamily = Inter,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        lineHeight = 23.sp,
-                    ),
-                )
-                Text(
-                    text = stringResource(R.string.new_wish_discard_message),
-                    color = NewWishSecondary,
-                    style = TextStyle(
-                        fontFamily = Inter,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                    ),
-                )
-                Spacer(Modifier.height(2.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Button(
-                        onClick = onCancel,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("new_wish_discard_cancel"),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, NewWishBorder),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White,
-                            contentColor = Color(0xFF374151),
-                        ),
-                        elevation = ButtonDefaults.buttonElevation(
-                            defaultElevation = 0.dp,
-                            pressedElevation = 0.dp,
-                        ),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.cancel_action),
-                            style = TextStyle(
-                                fontFamily = Inter,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 14.sp,
-                            ),
-                        )
-                    }
-                    Button(
-                        onClick = onDiscard,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("new_wish_discard_confirm"),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = NewWishText,
-                            contentColor = Color.White,
-                        ),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.new_wish_discard_action),
-                            style = TextStyle(
-                                fontFamily = Inter,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
-                            ),
-                        )
-                    }
-                }
-            }
-        }
-    }
+    ConfirmationDialog(
+        title = stringResource(R.string.new_wish_discard_title),
+        message = stringResource(R.string.new_wish_discard_message),
+        cancelLabel = stringResource(R.string.cancel_action),
+        confirmLabel = stringResource(R.string.new_wish_discard_action),
+        onCancel = onCancel,
+        onConfirm = onDiscard,
+        dialogTag = "new_wish_discard_dialog",
+        cancelTag = "new_wish_discard_cancel",
+        confirmTag = "new_wish_discard_confirm",
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
