@@ -104,6 +104,7 @@ class NewWishViewModel(
                     NewWishEvent.Submit(
                         CreateWishRequest(
                             authorNickname = MOCK_AUTHOR,
+                            authorUserId = MOCK_AUTHOR_ID,
                             scope = state.visibility,
                             category = state.category,
                             title = result.value.productName,
@@ -143,6 +144,7 @@ class NewWishViewModel(
     companion object {
         private const val MAX_PHOTO_COUNT = 5
         private const val MOCK_AUTHOR = "me"
+        private const val MOCK_AUTHOR_ID = "mock-user-me"
         private const val CURRENCY_USD = "USD"
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {

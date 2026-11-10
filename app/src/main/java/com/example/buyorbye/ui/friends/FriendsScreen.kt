@@ -50,6 +50,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.buyorbye.ui.follow.FollowState
+import com.example.buyorbye.ui.follow.rememberFollowState
 import com.example.buyorbye.ui.theme.BuyOrByeTheme
 import com.example.buyorbye.ui.theme.Inter
 import java.util.Locale
@@ -69,12 +71,13 @@ private enum class BottomItem { Home, Friends, Alerts, My }
 fun FriendsScreen(
     users: List<FriendUser>,
     modifier: Modifier = Modifier,
+    followState: FollowState? = null,
+    onUserClick: (String) -> Unit = {},
 ) {
     var selectedTabName by rememberSaveable { mutableStateOf(FriendsTab.Following.name) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var followingIds by rememberSaveable {
-        mutableStateOf(ArrayList(users.filter { it.initiallyFollowing }.map { it.id }))
-    }
+    val state = followState ?: rememberFollowState(users.filter { it.initiallyFollowing }.map { it.id }.toSet())
+    val followingIds = state.followingIds
     val selectedTab = FriendsTab.valueOf(selectedTabName)
     val followerCount = users.count { it.followsMe }
     val query = searchQuery.trim().removePrefix("@").lowercase(Locale.ROOT)
@@ -148,11 +151,12 @@ fun FriendsScreen(
                 }
             } else {
                 visibleUsers.forEachIndexed { index, user ->
-                    FriendRow(user, isFollowing = user.id in followingIds) {
-                        followingIds = ArrayList(followingIds).apply {
-                            if (user.id in this) remove(user.id) else add(user.id)
-                        }
-                    }
+                    FriendRow(
+                        user = user,
+                        isFollowing = user.id in followingIds,
+                        onUserClick = { onUserClick(user.id) },
+                        onFollowClick = { state.toggle(user.id) },
+                    )
                     if (index < visibleUsers.lastIndex) Spacer(Modifier.height(12.dp))
                 }
             }
@@ -163,13 +167,20 @@ fun FriendsScreen(
 }
 
 @Composable
-private fun FriendRow(user: FriendUser, isFollowing: Boolean, onFollowClick: () -> Unit) {
+private fun FriendRow(
+    user: FriendUser,
+    isFollowing: Boolean,
+    onUserClick: () -> Unit,
+    onFollowClick: () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().height(56.dp).testTag("friend_row_${user.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier.size(44.dp).background(SearchBackground, CircleShape).testTag("friend_avatar_${user.id}"),
+            modifier = Modifier.size(44.dp).background(SearchBackground, CircleShape)
+                .clickable(role = Role.Button, onClick = onUserClick)
+                .testTag("friend_avatar_${user.id}"),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(Modifier.size(30.dp)) {
@@ -180,7 +191,11 @@ private fun FriendRow(user: FriendUser, isFollowing: Boolean, onFollowClick: () 
             }
         }
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(
+            Modifier.weight(1f).clickable(role = Role.Button, onClick = onUserClick)
+                .testTag("friend_identity_${user.id}"),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(user.nickname, color = Primary, style = friendStyle(14, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${user.wishesCount} wishes", color = Muted, style = friendStyle(11, FontWeight.Normal))
         }

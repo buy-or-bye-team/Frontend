@@ -1,7 +1,12 @@
 package com.example.buyorbye.ui.profile
 
 object UserProfileMockData {
-    // Display-only Profile fixtures; these counts and rows are not derived from Feed or Friends.
+    fun forUserId(userId: String): UserProfileUiData? = when (userId) {
+        mina.userId -> mina
+        else -> null
+    }
+
+    // Base Mock counts and rows are independent of Feed; the viewer's Follow delta is applied at display time.
     val mina = UserProfileUiData(
         userId = "mina",
         nickname = "@mina",

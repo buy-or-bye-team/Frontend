@@ -29,6 +29,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -76,6 +77,7 @@ internal fun WishCard(
     onClick: () -> Unit,
     onVote: (VoteChoice) -> Unit,
     modifier: Modifier = Modifier,
+    onAuthorClick: (String) -> Unit = {},
 ) {
     val colors = unifiedCardColors()
     val percentages = wish.votePercentages()
@@ -96,6 +98,7 @@ internal fun WishCard(
             wish = wish,
             referenceTime = referenceTime,
             colors = colors,
+            onAuthorClick = onAuthorClick,
         )
         Box(
             modifier = Modifier
@@ -187,7 +190,11 @@ private fun WishCardHeader(
     wish: Wish,
     referenceTime: Instant,
     colors: WishCardColors,
+    onAuthorClick: (String) -> Unit,
 ) {
+    val authorModifier = wish.authorUserId?.let { userId ->
+        Modifier.clickable(role = Role.Button) { onAuthorClick(userId) }
+    } ?: Modifier
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -195,9 +202,10 @@ private fun WishCardHeader(
         Image(
             painter = painterResource(R.drawable.ic_signup_default_avatar),
             contentDescription = null,
-            modifier = Modifier
+            modifier = authorModifier
                 .size(28.dp)
-                .clip(CircleShape),
+                .clip(CircleShape)
+                .testTag("wish_author_avatar_${wish.id}"),
         )
         Spacer(Modifier.size(8.dp))
         Text(
@@ -215,7 +223,8 @@ private fun WishCardHeader(
                 fontSize = 12.sp,
                 lineHeight = 15.sp,
             ),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).then(authorModifier)
+                .testTag("wish_author_name_${wish.id}"),
         )
         val noEndTime = wish.endsAt == null
         Text(
