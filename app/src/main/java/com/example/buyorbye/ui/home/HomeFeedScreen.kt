@@ -65,6 +65,7 @@ fun HomeFeedRoute(
     modifier: Modifier = Modifier,
     viewModel: HomeFeedViewModel = viewModel(factory = HomeFeedViewModel.Factory),
     listState: LazyListState = rememberLazyListState(),
+    onAuthorClick: (String) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var isSortSheetVisible by rememberSaveable { mutableStateOf(false) }
@@ -73,6 +74,7 @@ fun HomeFeedRoute(
         uiState = uiState,
         onNewWishClick = onNewWishClick,
         onWishClick = onWishClick,
+        onAuthorClick = onAuthorClick,
         onScopeSelected = viewModel::onScopeSelected,
         onCategorySelected = viewModel::onCategorySelected,
         onSortClick = { isSortSheetVisible = true },
@@ -104,6 +106,7 @@ fun HomeFeedScreen(
     onVote: (String, VoteChoice) -> Unit,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
+    onAuthorClick: (String) -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -172,6 +175,7 @@ fun HomeFeedScreen(
                         wish = wish,
                         referenceTime = uiState.referenceTime,
                         onClick = { onWishClick(wish.id) },
+                        onAuthorClick = onAuthorClick,
                         onVote = { choice -> onVote(wish.id, choice) },
                     )
                 }

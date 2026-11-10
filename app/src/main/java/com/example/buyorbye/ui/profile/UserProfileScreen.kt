@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.buyorbye.ui.follow.FollowState
 import com.example.buyorbye.ui.theme.BuyOrByeTheme
 import com.example.buyorbye.ui.theme.Inter
 
@@ -63,6 +65,7 @@ fun UserProfileScreen(
     onFollowToggle: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    displayFollowersCount: Int = data.followersCount,
 ) {
     var selectedTab by rememberSaveable(data.userId) { mutableStateOf(ProfileTab.Wishes) }
 
@@ -85,7 +88,7 @@ fun UserProfileScreen(
         ) {
             ProfileHeader(data)
             FollowButton(isFollowing = isFollowing, onClick = { onFollowToggle(data.userId) })
-            ProfileStats(data)
+            ProfileStats(data, displayFollowersCount)
             ProfileTabs(selectedTab = selectedTab, onSelect = { selectedTab = it })
             if (selectedTab == ProfileTab.Wishes) {
                 data.wishes.forEach { wish -> ProfileWishRow(wish) }
@@ -179,7 +182,7 @@ private fun FollowButton(isFollowing: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ProfileStats(data: UserProfileUiData) {
+private fun ProfileStats(data: UserProfileUiData, displayFollowersCount: Int) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -188,7 +191,7 @@ private fun ProfileStats(data: UserProfileUiData) {
             .testTag("user_profile_stats"),
     ) {
         ProfileStat(data.wishesCount, "Wishes", Modifier.weight(1f))
-        ProfileStat(data.followersCount, "Followers", Modifier.weight(1f))
+        ProfileStat(displayFollowersCount, "Followers", Modifier.weight(1f))
         ProfileStat(data.followingCount, "Following", Modifier.weight(1f))
     }
 }
@@ -291,13 +294,19 @@ private fun profileStyle(size: Int, weight: FontWeight) = TextStyle(
 
 @Composable
 private fun UserProfilePreviewContent(initiallyFollowing: Boolean) {
-    var following by rememberSaveable { mutableStateOf(initiallyFollowing) }
+    val state = remember {
+        FollowState(
+            initialFollowingIds = setOf("mina"),
+            restoredFollowingIds = if (initiallyFollowing) setOf("mina") else emptySet(),
+        )
+    }
     BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
         UserProfileScreen(
             data = UserProfileMockData.mina,
-            isFollowing = following,
-            onFollowToggle = { following = !following },
+            isFollowing = state.isFollowing("mina"),
+            onFollowToggle = state::toggle,
             onBack = {},
+            displayFollowersCount = state.displayFollowers("mina", UserProfileMockData.mina.followersCount),
         )
     }
 }

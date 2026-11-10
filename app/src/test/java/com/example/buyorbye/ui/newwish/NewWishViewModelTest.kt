@@ -4,6 +4,8 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -56,7 +58,7 @@ class NewWishViewModelTest {
     }
 
     @Test
-    fun submitAcceptsNoEndTimeWithoutAnInstant() {
+    fun submitAcceptsNoEndTimeWithoutAnInstant() = runBlocking {
         viewModel.onProductNameChange("Camera")
         viewModel.onPriceChange("249.99")
 
@@ -64,6 +66,9 @@ class NewWishViewModelTest {
 
         assertTrue(viewModel.uiState.value.isSubmitting)
         assertEquals(null, viewModel.uiState.value.selectedEndTime)
+        val request = (viewModel.events.first() as NewWishEvent.Submit).request
+        assertEquals("me", request.authorNickname)
+        assertEquals("mock-user-me", request.authorUserId)
     }
 
     private class MutableClock(

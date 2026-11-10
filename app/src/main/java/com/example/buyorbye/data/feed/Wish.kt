@@ -64,6 +64,8 @@ data class Wish(
     val description: String = "",
     val photoUriStrings: List<String> = emptyList(),
     val localVote: VoteChoice? = null,
+    /** Stable mock identity, independent of the Wish id and display nickname. */
+    val authorUserId: String? = null,
 ) {
     init {
         require(id.isNotBlank()) { "Wish id must not be blank" }

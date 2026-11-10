@@ -14,6 +14,7 @@ data class CreateWishRequest(
     val description: String,
     val photoUriStrings: List<String>,
     val endsAt: Instant?,
+    val authorUserId: String? = null,
 )
 
 interface FeedRepository {
@@ -103,6 +104,7 @@ class MockFeedRepository(
         val wish = Wish(
             id = id,
             authorNickname = request.authorNickname,
+            authorUserId = request.authorUserId,
             scope = request.scope,
             category = request.category,
             title = request.title,
@@ -142,6 +144,7 @@ class MockFeedRepository(
             Wish(
                 id = AIRPODS_ID,
                 authorNickname = "mina",
+                authorUserId = "mina",
                 scope = FeedScope.Public,
                 category = WishCategory.Electronics,
                 title = "AirPods Pro (2nd gen)",
@@ -157,6 +160,7 @@ class MockFeedRepository(
             Wish(
                 id = MECHANICAL_KEYBOARD_ID,
                 authorNickname = "alex",
+                authorUserId = "mock-user-alex",
                 scope = FeedScope.Public,
                 category = WishCategory.Electronics,
                 title = "Mechanical keyboard",
@@ -172,6 +176,7 @@ class MockFeedRepository(
             Wish(
                 id = WIRELESS_HEADPHONES_ID,
                 authorNickname = "sara",
+                authorUserId = "mock-user-sara",
                 scope = FeedScope.Friends,
                 category = WishCategory.Electronics,
                 title = "Wireless headphones",
@@ -187,6 +192,7 @@ class MockFeedRepository(
             Wish(
                 id = ROBOT_VACUUM_ID,
                 authorNickname = "joon",
+                authorUserId = "joon",
                 scope = FeedScope.Friends,
                 category = WishCategory.Home,
                 title = "Budget robot vacuum",

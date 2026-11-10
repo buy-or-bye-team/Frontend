@@ -18,6 +18,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import com.example.buyorbye.ui.follow.FollowState
+import com.example.buyorbye.ui.friends.FriendsMockData
 import com.example.buyorbye.ui.theme.BuyOrByeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -88,6 +90,30 @@ class UserProfileScreenTest {
         composeRule.onNodeWithTag("user_profile_follow").performClick()
         composeRule.onNodeWithTag("user_profile_follow").assertTextEquals("Follow")
         composeRule.runOnIdle { assertEquals(listOf("mina", "mina"), toggledIds) }
+    }
+
+    @Test
+    fun followersDisplayUsesInitialFollowDeltaWhileKeepingMockDataUnchanged() {
+        val initialIds = FriendsMockData.users.filter { it.initiallyFollowing }.map { it.id }.toSet()
+        val state = FollowState(initialIds)
+        composeRule.setContent {
+            BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
+                UserProfileScreen(
+                    data = UserProfileMockData.mina,
+                    isFollowing = state.isFollowing("mina"),
+                    onFollowToggle = state::toggle,
+                    onBack = {},
+                    displayFollowersCount = state.displayFollowers("mina", UserProfileMockData.mina.followersCount),
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("124").assertIsDisplayed()
+        composeRule.onNodeWithTag("user_profile_follow").performClick()
+        composeRule.onNodeWithText("123").assertIsDisplayed()
+        composeRule.onNodeWithTag("user_profile_follow").performClick()
+        composeRule.onNodeWithText("124").assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(124, UserProfileMockData.mina.followersCount) }
     }
 
     @Test

@@ -44,6 +44,10 @@ class FeedRepositoryTest {
         assertEquals(19_900L, vacuum.priceMinorUnits)
         assertEquals(8, vacuum.commentCount)
         assertEquals("alex", keyboard.authorNickname)
+        assertEquals("mina", airPods.authorUserId)
+        assertEquals("mock-user-alex", keyboard.authorUserId)
+        assertEquals("mock-user-sara", headphones.authorUserId)
+        assertEquals("joon", vacuum.authorUserId)
         assertEquals(FeedScope.Public, keyboard.scope)
         assertEquals(WishCategory.Electronics, keyboard.category)
         assertEquals("Mechanical keyboard", keyboard.title)
@@ -290,6 +294,7 @@ class FeedRepositoryTest {
         val repository = MockFeedRepository(fixedClock)
         val request = CreateWishRequest(
             authorNickname = "me",
+            authorUserId = "mock-user-me",
             scope = FeedScope.Public,
             category = WishCategory.Other,
             title = "A new wish",
@@ -307,6 +312,7 @@ class FeedRepositoryTest {
         assertEquals("new-wish-2", second.id)
         assertEquals(6, repository.getWishes().size)
         assertEquals("me", first.authorNickname)
+        assertEquals("mock-user-me", first.authorUserId)
         assertEquals(WishCategory.Other, first.category)
         assertEquals(0, first.buyVotes)
         assertEquals(0, first.byeVotes)

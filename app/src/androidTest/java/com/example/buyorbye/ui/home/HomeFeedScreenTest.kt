@@ -97,6 +97,7 @@ class HomeFeedScreenTest {
             ),
         )
         var cardClicks = 0
+        val authorIds = mutableListOf<String>()
 
         composeRule.setContent {
             BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
@@ -104,6 +105,7 @@ class HomeFeedScreenTest {
                     uiState = state,
                     onNewWishClick = {},
                     onWishClick = { cardClicks++ },
+                    onAuthorClick = { authorIds += it },
                     onScopeSelected = { state = state.copy(selectedScope = it) },
                     onCategorySelected = { state = state.copy(selectedCategory = it) },
                     onSortClick = {},
@@ -117,6 +119,15 @@ class HomeFeedScreenTest {
         composeRule.onNodeWithTag("wish_card_${MockFeedRepository.AIRPODS_ID}")
             .performClick()
         composeRule.runOnIdle { assertEquals(1, cardClicks) }
+
+        composeRule.onNodeWithTag("wish_author_avatar_${MockFeedRepository.AIRPODS_ID}")
+            .performClick()
+        composeRule.onNodeWithTag("wish_author_name_${MockFeedRepository.AIRPODS_ID}")
+            .performClick()
+        composeRule.runOnIdle {
+            assertEquals(listOf("mina", "mina"), authorIds)
+            assertEquals(1, cardClicks)
+        }
 
         composeRule.onNodeWithTag("vote_bye_${MockFeedRepository.AIRPODS_ID}")
             .performClick()
@@ -132,6 +143,12 @@ class HomeFeedScreenTest {
         composeRule.onNodeWithTag("wish_card_${MockFeedRepository.ROBOT_VACUUM_ID}")
             .performScrollTo()
             .assertIsDisplayed()
+        composeRule.onNodeWithTag("wish_author_name_${MockFeedRepository.ROBOT_VACUUM_ID}")
+            .performClick()
+        composeRule.runOnIdle {
+            assertEquals(listOf("mina", "mina", "joon"), authorIds)
+            assertEquals(1, cardClicks)
+        }
         composeRule.onNodeWithText("Buy 35%").assertIsDisplayed()
         composeRule.onNodeWithText("Bye 65%").assertIsDisplayed()
     }
