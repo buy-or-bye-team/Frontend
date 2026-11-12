@@ -36,7 +36,9 @@ class MyPageScreenTest {
     fun initialProfileStatsAndPointShortcutMatchMockData() {
         showScreen()
         composeRule.onAllNodesWithText("My").assertCountEquals(2)
+        composeRule.onNodeWithTag("my_menu_button").performClick()
         composeRule.onNodeWithText("Log out").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_menu_button").performClick()
         composeRule.onNodeWithTag("my_profile_avatar").assertIsDisplayed()
         composeRule.onNodeWithText("@nickname").assertIsDisplayed()
         composeRule.onNodeWithText("Add a short bio").assertIsDisplayed()
@@ -70,8 +72,10 @@ class MyPageScreenTest {
             composeRule.onNodeWithTag("my_wish_row_${wish.id}").assert(!hasClickAction())
             composeRule.onNodeWithTag("my_review_${wish.id}").assert(!hasClickAction())
         }
-        listOf("my_logout", "my_profile", "my_stats", "my_point_shortcut", "my_history")
+        listOf("my_profile", "my_stats", "my_point_shortcut", "my_history")
             .forEach { tag -> composeRule.onNodeWithTag(tag).assert(!hasClickAction()) }
+        composeRule.onNodeWithTag("my_menu_button").performClick()
+        composeRule.onNodeWithTag("my_logout").assert(!hasClickAction())
     }
 
     @Test

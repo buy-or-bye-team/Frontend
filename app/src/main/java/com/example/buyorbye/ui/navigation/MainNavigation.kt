@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -28,12 +29,19 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.example.buyorbye.ui.alerts.AlertsMockData
 import com.example.buyorbye.ui.alerts.AlertsScreen
 import com.example.buyorbye.ui.components.ConfirmationDialog
+import com.example.buyorbye.data.feed.MockCommentRepository
+import com.example.buyorbye.data.feed.MockFeedRepository
 import com.example.buyorbye.ui.follow.rememberFollowState
 import com.example.buyorbye.ui.friends.FriendsMockData
 import com.example.buyorbye.ui.friends.FriendsScreen
 import com.example.buyorbye.ui.home.HomeFlow
+import com.example.buyorbye.ui.home.HomeFeedViewModel
+import com.example.buyorbye.ui.home.WishInteractionState
+import com.example.buyorbye.ui.my.MyCommentsScreen
 import com.example.buyorbye.ui.my.MyPageMockData
 import com.example.buyorbye.ui.my.MyPageScreen
+import com.example.buyorbye.ui.my.NotInterestedScreen
+import com.example.buyorbye.ui.my.OwnedCommentUiData
 import com.example.buyorbye.ui.points.PointsMockData
 import com.example.buyorbye.ui.points.PointsScreen
 import com.example.buyorbye.ui.profile.UserProfileMockData
@@ -49,6 +57,8 @@ internal enum class MainTab(val route: String) {
 private const val ProfileRoute = "profile/{userId}"
 private const val PointsRoute = "points"
 private const val ReviewRoute = "review/{myWishId}"
+private const val MyCommentsRoute = "my_comments"
+private const val NotInterestedRoute = "not_interested"
 private const val ReviewUnavailable = "Review information is unavailable."
 
 @Composable
@@ -68,6 +78,12 @@ fun MainNavigation(
     val followState = rememberFollowState(
         FriendsMockData.users.filter { it.initiallyFollowing }.map { it.id }.toSet(),
     )
+    val wishInteractions = remember { WishInteractionState() }
+    val homeViewModel = remember {
+        HomeFeedViewModel(MockFeedRepository(), MockCommentRepository())
+    }
+    val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
+    var requestedWishId by remember { mutableStateOf<String?>(null) }
 
     fun selectTab(tab: MainTab) {
         if (currentRoute == tab.route) return
@@ -105,6 +121,15 @@ fun MainNavigation(
                     onWishClick = onWishClick,
                     onAuthorClick = ::openProfile,
                     onHomeRootChanged = { homeRootVisible = it },
+                    viewModel = homeViewModel,
+                    followState = followState,
+                    wishInteractions = wishInteractions,
+                    requestedWishId = requestedWishId,
+                    onRequestedWishHandled = { requestedWishId = null },
+                    onReportFeedback = { message ->
+                        snackbar.currentSnackbarData?.dismiss()
+                        scope.launch { snackbar.showSnackbar(message) }
+                    },
                 )
             }
             composable(MainTab.Friends.route) {
@@ -136,6 +161,35 @@ fun MainNavigation(
                         }
                     },
                     onLogoutClick = { showLogoutDialog = true },
+                    onMyCommentsClick = { navController.navigate(MyCommentsRoute) },
+                    onNotInterestedClick = { navController.navigate(NotInterestedRoute) },
+                )
+            }
+            composable(MyCommentsRoute) {
+                val comments = homeState.allWishes.flatMap { wish ->
+                    homeState.visibleCommentsByWishId[wish.id].orEmpty()
+                        .filter { it.isOwnedByCurrentUser }
+                        .map { comment ->
+                            OwnedCommentUiData(comment.id, wish.id, wish.title,
+                                wish.authorNickname, comment.content)
+                        }
+                }
+                MyCommentsScreen(
+                    comments = comments,
+                    onBack = { navController.popBackStack() },
+                    onCommentClick = { wishId ->
+                        if (homeState.allWishes.any { it.id == wishId }) {
+                            requestedWishId = wishId
+                            navController.popBackStack(MainTab.Home.route, inclusive = false)
+                        }
+                    },
+                )
+            }
+            composable(NotInterestedRoute) {
+                NotInterestedScreen(
+                    wishes = homeState.allWishes.filter { it.id in wishInteractions.hiddenIds },
+                    onBack = { navController.popBackStack() },
+                    onRestore = wishInteractions::restore,
                 )
             }
             composable(

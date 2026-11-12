@@ -153,7 +153,11 @@ class UserProfileScreenTest {
         )
         showScreen(data = longData, modifier = Modifier.height(320.dp))
 
-        composeRule.onNodeWithTag("user_profile_tab_Reviews").performClick()
+        composeRule.onNodeWithTag("user_profile_tab_Reviews").performScrollTo()
+        composeRule.onNodeWithTag("user_profile_tab_Reviews")
+            .assertIsDisplayed()
+            .assert(hasClickAction())
+        composeRule.onNodeWithTag("user_profile_tab_Reviews").performClick().assertIsSelected()
         composeRule.onNodeWithTag("user_profile_review_profile-review-vacuum").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("user_profile_back").assertIsDisplayed()
         composeRule.onNodeWithTag("user_profile_bottom_navigation").assertDoesNotExist()

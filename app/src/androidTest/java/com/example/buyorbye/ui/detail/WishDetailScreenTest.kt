@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,12 +21,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.test.espresso.Espresso
 import com.example.buyorbye.data.feed.MockCommentRepository
 import com.example.buyorbye.data.feed.MockFeedRepository
 import com.example.buyorbye.ui.theme.BuyOrByeTheme
@@ -78,6 +82,12 @@ class WishDetailScreenTest {
         composeRule.onNodeWithTag("detail_category").assertIsDisplayed()
         composeRule.onNodeWithText("62 votes").assertIsDisplayed()
         composeRule.onNodeWithText("38 votes").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_comment_count", useUnmergedTree = true)
+            .assertTextEquals("12 comments")
+        composeRule.onNodeWithTag("detail_meta_separator", useUnmergedTree = true)
+            .assertTextEquals("·")
+        composeRule.onNodeWithTag("detail_total_votes", useUnmergedTree = true)
+            .assertTextEquals("100 votes")
 
         composeRule.onNodeWithTag("detail_comment_summary")
             .performScrollTo()
@@ -150,6 +160,20 @@ class WishDetailScreenTest {
         composeRule.onNodeWithText("39 votes").assertIsDisplayed()
         composeRule.onNodeWithText("Buy 61%").assertIsDisplayed()
         composeRule.onNodeWithText("Bye 39%").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_voted", useUnmergedTree = true)
+            .performScrollTo().assertTextEquals("✓ Voted: Bye")
+        composeRule.onNodeWithTag("detail_body").performScrollToIndex(2)
+        composeRule.onNodeWithTag("detail_total_votes", useUnmergedTree = true)
+            .assertTextEquals("101 votes")
+        composeRule.onNodeWithTag("detail_vote_bye").performScrollTo().assertTextEquals("✓ Bye (your vote)")
+        composeRule.onNodeWithTag("detail_vote_buy").assertIsEnabled()
+        composeRule.onNodeWithTag("detail_vote_bye").performClick()
+        composeRule.runOnIdle { assertEquals(101, state.wish.buyVotes + state.wish.byeVotes) }
+        composeRule.onNodeWithTag("detail_vote_buy").performClick().assertIsSelected()
+        composeRule.onNodeWithTag("detail_vote_buy").assertTextEquals("✓ Buy (your vote)")
+        composeRule.onNodeWithTag("detail_vote_bye").assertIsEnabled()
+        composeRule.onNodeWithTag("detail_voted", useUnmergedTree = true)
+            .performScrollTo().assertTextEquals("✓ Voted: Buy")
 
         composeRule.onNodeWithTag("detail_comment_input").performTextInput("   ")
         composeRule.onNodeWithTag("detail_send_comment").assertIsNotEnabled()
@@ -164,6 +188,9 @@ class WishDetailScreenTest {
         composeRule.onNodeWithTag("detail_send_comment").assertIsEnabled().performClick()
 
         composeRule.onNodeWithText("Comments (13)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_body").performScrollToIndex(2)
+        composeRule.onNodeWithTag("detail_comment_count", useUnmergedTree = true)
+            .assertTextEquals("13 comments")
         composeRule.onNodeWithText("@me").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Great choice.").assertIsDisplayed()
         composeRule.onNodeWithText("Write a comment").assertIsDisplayed()
@@ -234,7 +261,15 @@ class WishDetailScreenTest {
 
         composeRule.onNodeWithTag("comment_menu_airpods-jisoo").assertDoesNotExist()
         composeRule.onNodeWithTag("detail_comment_input").performTextInput("Unsent draft")
-        composeRule.onNodeWithTag("comment_menu_${owned.id}").performScrollTo().performClick()
+        composeRule.onNodeWithTag("detail_comment_input").assertTextEquals("Unsent draft")
+        Espresso.closeSoftKeyboard()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("detail_comment_input").assertTextEquals("Unsent draft")
+        val menuTag = "comment_menu_${owned.id}"
+        composeRule.onNodeWithTag(menuTag).performScrollTo()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(menuTag).assertIsDisplayed().assert(hasClickAction())
+        composeRule.onNodeWithTag(menuTag).performClick()
         composeRule.onNodeWithTag("comment_menu_popup_${owned.id}")
             .assertIsDisplayed()
             .assertWidthIsEqualTo(108.dp)

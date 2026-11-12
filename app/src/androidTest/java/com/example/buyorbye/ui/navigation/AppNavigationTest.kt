@@ -15,6 +15,7 @@ import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.espresso.Espresso.pressBackUnconditionally
 import com.example.buyorbye.MainActivity
+import com.example.buyorbye.data.feed.MockFeedRepository
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -46,10 +47,12 @@ class AppNavigationTest {
         composeRule.onNodeWithTag("my_stat_following").onChildren().onFirst()
             .assertTextEquals("2")
         composeRule.onNodeWithTag("my_tab_Votes").performClick()
+        composeRule.onNodeWithTag("my_menu_button").performClick()
         composeRule.onNodeWithTag("my_logout").performClick()
         composeRule.onNodeWithTag("logout_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("logout_cancel").performClick()
         composeRule.onNodeWithTag("my_page_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_menu_button").performClick()
         composeRule.onNodeWithTag("my_logout").performClick()
         composeRule.onNodeWithTag("logout_confirm").performClick()
         composeRule.onNodeWithText("Login").assertIsDisplayed()
@@ -66,6 +69,7 @@ class AppNavigationTest {
     fun logoutRemovesMainBackStack() {
         login()
         composeRule.onNodeWithTag("main_bottom_My").performClick()
+        composeRule.onNodeWithTag("my_menu_button").performClick()
         composeRule.onNodeWithTag("my_logout").performClick()
         composeRule.onNodeWithTag("logout_confirm").performClick()
         composeRule.onNodeWithText("Login").assertIsDisplayed()
@@ -79,11 +83,31 @@ class AppNavigationTest {
     fun systemBackDismissesLogoutDialogAndStaysOnMyPage() {
         login()
         composeRule.onNodeWithTag("main_bottom_My").performClick()
+        composeRule.onNodeWithTag("my_menu_button").performClick()
         composeRule.onNodeWithTag("my_logout").performClick()
         composeRule.onNodeWithTag("logout_dialog").assertIsDisplayed()
         pressBack()
         composeRule.onNodeWithTag("logout_dialog").assertDoesNotExist()
         composeRule.onNodeWithTag("my_page_screen").assertIsDisplayed()
+    }
+
+    @Test
+    fun logoutClearsHiddenWishFromTheNextLoginSession() {
+        login()
+        val id = MockFeedRepository.AIRPODS_ID
+        composeRule.onNodeWithTag("wish_menu_$id").performClick()
+        composeRule.onNodeWithTag("wish_not_interested_$id").performClick()
+        composeRule.onNodeWithTag("wish_card_$id").assertDoesNotExist()
+        composeRule.onNodeWithTag("main_bottom_My").performClick()
+        composeRule.onNodeWithTag("my_menu_button").performClick()
+        composeRule.onNodeWithTag("my_logout").performClick()
+        composeRule.onNodeWithTag("logout_confirm").performClick()
+        login()
+        composeRule.onNodeWithTag("wish_card_$id").assertIsDisplayed()
+        composeRule.onNodeWithTag("main_bottom_My").performClick()
+        composeRule.onNodeWithTag("my_menu_button").performClick()
+        composeRule.onNodeWithTag("my_menu_not_interested").performClick()
+        composeRule.onNodeWithTag("not_interested_empty").assertIsDisplayed()
     }
 
     @Test

@@ -1,7 +1,11 @@
 package com.example.buyorbye.ui.newwish
 
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -9,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.test.espresso.Espresso
 import com.example.buyorbye.data.feed.MockCommentRepository
 import com.example.buyorbye.data.feed.MockFeedRepository
 import com.example.buyorbye.ui.home.HomeFeedViewModel
@@ -51,8 +56,17 @@ class NewWishFlowTest {
         composeRule.onNodeWithTag("new_wish_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("new_wish_product_name").performTextInput("Process-local camera")
         composeRule.onNodeWithTag("new_wish_price").performTextInput("249.99")
-        composeRule.onNodeWithTag("new_wish_category_Other").performClick()
-        composeRule.onNodeWithTag("new_wish_post").performScrollTo().performClick()
+        composeRule.onNodeWithTag("new_wish_price").assertTextEquals("249.99")
+        Espresso.closeSoftKeyboard()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("new_wish_price").assertTextEquals("249.99")
+        composeRule.onNodeWithTag("new_wish_category_Other").performClick().assertIsSelected()
+        composeRule.onNodeWithTag("new_wish_post").performScrollTo()
+        composeRule.onNodeWithTag("new_wish_post")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assert(hasClickAction())
+        composeRule.onNodeWithTag("new_wish_post").performClick()
 
         composeRule.onNodeWithText("Wish details").assertIsDisplayed()
         composeRule.onNodeWithText("Process-local camera").assertIsDisplayed()

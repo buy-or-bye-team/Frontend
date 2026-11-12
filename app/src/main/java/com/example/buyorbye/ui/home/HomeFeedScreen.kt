@@ -26,6 +26,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,6 +52,8 @@ import com.example.buyorbye.data.feed.FeedScope
 import com.example.buyorbye.data.feed.FeedSortOption
 import com.example.buyorbye.data.feed.VoteChoice
 import com.example.buyorbye.ui.theme.Inter
+import com.example.buyorbye.ui.follow.FollowState
+import com.example.buyorbye.ui.components.ConfirmationDialog
 
 private val HomeBackground = Color(0xFFFFFFFF)
 private val PrimaryText = Color(0xFF111827)
@@ -66,9 +70,19 @@ fun HomeFeedRoute(
     viewModel: HomeFeedViewModel = viewModel(factory = HomeFeedViewModel.Factory),
     listState: LazyListState = rememberLazyListState(),
     onAuthorClick: (String) -> Unit = {},
+    followState: FollowState = FollowState(emptySet()),
+    wishInteractions: WishInteractionState = WishInteractionState(),
+    onReportFeedback: (String) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var isSortSheetVisible by rememberSaveable { mutableStateOf(false) }
+    var openMenuWishId by rememberSaveable { mutableStateOf<String?>(null) }
+    var reportWishId by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (scrolling) openMenuWishId = null
+        }
+    }
 
     HomeFeedScreen(
         uiState = uiState,
@@ -81,7 +95,33 @@ fun HomeFeedRoute(
         onVote = viewModel::onVote,
         modifier = modifier,
         listState = listState,
+        followState = followState,
+        wishInteractions = wishInteractions,
+        openMenuWishId = openMenuWishId,
+        onMenuClick = { id -> openMenuWishId = if (openMenuWishId == id) null else id },
+        onMenuDismiss = { openMenuWishId = null },
+        onInterestedClick = { id -> wishInteractions.toggleInterested(id); openMenuWishId = null },
+        onHideClick = { id -> wishInteractions.hide(id); openMenuWishId = null },
+        onReportClick = { id -> reportWishId = id; openMenuWishId = null },
     )
+
+    reportWishId?.let { id ->
+        ConfirmationDialog(
+            title = "Report this wish?",
+            message = "This is a mock report. No information will be sent to a server.",
+            cancelLabel = "Cancel",
+            confirmLabel = "Report",
+            onCancel = { reportWishId = null },
+            onConfirm = {
+                val firstReport = wishInteractions.report(id)
+                reportWishId = null
+                onReportFeedback(if (firstReport) "Mock report submitted." else "You already reported this wish.")
+            },
+            dialogTag = "report_dialog",
+            cancelTag = "report_cancel",
+            confirmTag = "report_confirm",
+        )
+    }
 
     if (isSortSheetVisible) {
         SortBottomSheet(
@@ -107,7 +147,16 @@ fun HomeFeedScreen(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
     onAuthorClick: (String) -> Unit = {},
+    followState: FollowState = FollowState(emptySet()),
+    wishInteractions: WishInteractionState = WishInteractionState(),
+    openMenuWishId: String? = null,
+    onMenuClick: (String) -> Unit = {},
+    onMenuDismiss: () -> Unit = {},
+    onInterestedClick: (String) -> Unit = {},
+    onHideClick: (String) -> Unit = {},
+    onReportClick: (String) -> Unit = {},
 ) {
+    val visibleWishes = uiState.visibleWishes.filterNot { it.id in wishInteractions.hiddenIds }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -115,23 +164,6 @@ fun HomeFeedScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         HomeAppBar(onNewWishClick = onNewWishClick)
-        Spacer(Modifier.height(10.dp))
-        ScopeFilterRow(
-            selectedScope = uiState.selectedScope,
-            onScopeSelected = onScopeSelected,
-        )
-        Spacer(Modifier.height(10.dp))
-        CategoryFilterRow(
-            selectedCategory = uiState.selectedCategory,
-            onCategorySelected = onCategorySelected,
-        )
-        Spacer(Modifier.height(10.dp))
-        SortRow(
-            selectedSort = uiState.selectedSort,
-            resultCount = uiState.resultCount,
-            onSortClick = onSortClick,
-        )
-
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -146,7 +178,12 @@ fun HomeFeedScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (uiState.visibleWishes.isEmpty()) {
+            item(key = "scope") { ScopeFilterRow(uiState.selectedScope, onScopeSelected) }
+            item(key = "category") { CategoryFilterRow(uiState.selectedCategory, onCategorySelected) }
+            item(key = "sort") {
+                SortRow(uiState.selectedSort, visibleWishes.size, onSortClick)
+            }
+            if (visibleWishes.isEmpty()) {
                 item(key = "empty") {
                     Box(
                         modifier = Modifier
@@ -168,7 +205,7 @@ fun HomeFeedScreen(
                 }
             } else {
                 items(
-                    items = uiState.visibleWishes,
+                    items = visibleWishes,
                     key = { wish -> wish.id },
                 ) { wish ->
                     WishCard(
@@ -177,6 +214,15 @@ fun HomeFeedScreen(
                         onClick = { onWishClick(wish.id) },
                         onAuthorClick = onAuthorClick,
                         onVote = { choice -> onVote(wish.id, choice) },
+                        isFollowing = wish.authorUserId?.let(followState::isFollowing) == true,
+                        isInterested = wish.id in wishInteractions.interestedIds,
+                        menuExpanded = openMenuWishId == wish.id,
+                        onFollowToggle = { wish.authorUserId?.let(followState::toggle) },
+                        onMenuClick = { onMenuClick(wish.id) },
+                        onMenuDismiss = onMenuDismiss,
+                        onInterestedClick = { onInterestedClick(wish.id) },
+                        onHideClick = { onHideClick(wish.id) },
+                        onReportClick = { onReportClick(wish.id) },
                     )
                 }
             }
@@ -228,8 +274,7 @@ private fun ScopeFilterRow(
 ) {
     Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         FeedScope.entries.forEach { scope ->
@@ -274,7 +319,7 @@ private fun CategoryFilterRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("category_row"),
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(0.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(
@@ -326,8 +371,7 @@ private fun SortRow(
 ) {
     Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
