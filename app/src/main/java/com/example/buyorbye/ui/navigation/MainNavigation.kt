@@ -29,6 +29,8 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.example.buyorbye.ui.alerts.AlertsMockData
 import com.example.buyorbye.ui.alerts.AlertsScreen
 import com.example.buyorbye.ui.components.ConfirmationDialog
+import com.example.buyorbye.ui.detail.WishDetailRoute
+import com.example.buyorbye.ui.detail.WishDetailUiState
 import com.example.buyorbye.data.feed.MockCommentRepository
 import com.example.buyorbye.data.feed.MockFeedRepository
 import com.example.buyorbye.ui.follow.rememberFollowState
@@ -38,6 +40,7 @@ import com.example.buyorbye.ui.home.HomeFlow
 import com.example.buyorbye.ui.home.HomeFeedViewModel
 import com.example.buyorbye.ui.home.WishInteractionState
 import com.example.buyorbye.ui.my.MyCommentsScreen
+import com.example.buyorbye.ui.my.InterestedScreen
 import com.example.buyorbye.ui.my.MyPageMockData
 import com.example.buyorbye.ui.my.MyPageScreen
 import com.example.buyorbye.ui.my.NotInterestedScreen
@@ -58,6 +61,9 @@ private const val ProfileRoute = "profile/{userId}"
 private const val PointsRoute = "points"
 private const val ReviewRoute = "review/{myWishId}"
 private const val MyCommentsRoute = "my_comments"
+private const val InterestedRoute = "interested"
+private const val InterestedDetailRoute = "interested_detail/{wishId}"
+private const val MyDetailRoute = "my_detail/{wishId}"
 private const val NotInterestedRoute = "not_interested"
 private const val ReviewUnavailable = "Review information is unavailable."
 
@@ -83,7 +89,6 @@ fun MainNavigation(
         HomeFeedViewModel(MockFeedRepository(), MockCommentRepository())
     }
     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
-    var requestedWishId by remember { mutableStateOf<String?>(null) }
 
     fun selectTab(tab: MainTab) {
         if (currentRoute == tab.route) return
@@ -124,8 +129,6 @@ fun MainNavigation(
                     viewModel = homeViewModel,
                     followState = followState,
                     wishInteractions = wishInteractions,
-                    requestedWishId = requestedWishId,
-                    onRequestedWishHandled = { requestedWishId = null },
                     onReportFeedback = { message ->
                         snackbar.currentSnackbarData?.dismiss()
                         scope.launch { snackbar.showSnackbar(message) }
@@ -160,18 +163,40 @@ fun MainNavigation(
                             scope.launch { snackbar.showSnackbar(ReviewUnavailable) }
                         }
                     },
+                    onWishClick = { wishId ->
+                        if (homeState.allWishes.any { it.id == wishId }) {
+                            navController.navigate("my_detail/${Uri.encode(wishId)}")
+                        }
+                    },
                     onLogoutClick = { showLogoutDialog = true },
                     onMyCommentsClick = { navController.navigate(MyCommentsRoute) },
+                    onInterestedClick = { navController.navigate(InterestedRoute) },
                     onNotInterestedClick = { navController.navigate(NotInterestedRoute) },
                 )
+            }
+            composable(MyDetailRoute,
+                arguments = listOf(navArgument("wishId") { type = NavType.StringType })) { entry ->
+                val wishId = entry.arguments?.getString("wishId").orEmpty()
+                if (homeState.allWishes.any { it.id == wishId }) {
+                    HomeFlow(
+                        onNewWishClick = onNewWishClick,
+                        onWishClick = onWishClick,
+                        initialSelectedWishId = wishId,
+                        viewModel = homeViewModel,
+                        followState = followState,
+                        wishInteractions = wishInteractions,
+                        onDetailBack = { navController.popBackStack() },
+                    )
+                } else {
+                    LaunchedEffect(wishId) { navController.popBackStack() }
+                }
             }
             composable(MyCommentsRoute) {
                 val comments = homeState.allWishes.flatMap { wish ->
                     homeState.visibleCommentsByWishId[wish.id].orEmpty()
                         .filter { it.isOwnedByCurrentUser }
                         .map { comment ->
-                            OwnedCommentUiData(comment.id, wish.id, wish.title,
-                                wish.authorNickname, comment.content)
+                            OwnedCommentUiData(comment.id, wish, comment.content)
                         }
                 }
                 MyCommentsScreen(
@@ -179,17 +204,50 @@ fun MainNavigation(
                     onBack = { navController.popBackStack() },
                     onCommentClick = { wishId ->
                         if (homeState.allWishes.any { it.id == wishId }) {
-                            requestedWishId = wishId
-                            navController.popBackStack(MainTab.Home.route, inclusive = false)
+                            navController.navigate("my_detail/${Uri.encode(wishId)}")
+                        }
+                    },
+                    onDelete = homeViewModel::onCommentDelete,
+                    onUndoDelete = homeViewModel::onCommentUndoDelete,
+                )
+            }
+            composable(InterestedRoute) {
+                InterestedScreen(
+                    wishes = homeState.allWishes.filter { it.id in wishInteractions.interestedIds },
+                    referenceTime = homeState.referenceTime,
+                    onBack = { navController.popBackStack() },
+                    onWishClick = { wishId ->
+                        if (homeState.allWishes.any { it.id == wishId }) {
+                            navController.navigate("interested_detail/${Uri.encode(wishId)}")
                         }
                     },
                 )
+            }
+            composable(InterestedDetailRoute,
+                arguments = listOf(navArgument("wishId") { type = NavType.StringType })) { entry ->
+                val wishId = entry.arguments?.getString("wishId").orEmpty()
+                val wish = homeState.allWishes.firstOrNull { it.id == wishId }
+                if (wish != null) {
+                    WishDetailRoute(
+                        uiState = WishDetailUiState(wish,
+                            homeState.visibleCommentsByWishId[wishId].orEmpty(), homeState.referenceTime),
+                        onBack = { navController.popBackStack() },
+                        onVote = { choice -> homeViewModel.onVote(wishId, choice) },
+                        onSubmitComment = { draft -> homeViewModel.onCommentSubmit(wishId, draft) },
+                        onEditComment = { id, content -> homeViewModel.onCommentEdit(wishId, id, content) },
+                        onDeleteComment = { id -> homeViewModel.onCommentDelete(wishId, id) },
+                        onUndoDeleteComment = homeViewModel::onCommentUndoDelete,
+                    )
+                } else {
+                    LaunchedEffect(wishId) { navController.popBackStack() }
+                }
             }
             composable(NotInterestedRoute) {
                 NotInterestedScreen(
                     wishes = homeState.allWishes.filter { it.id in wishInteractions.hiddenIds },
                     onBack = { navController.popBackStack() },
                     onRestore = wishInteractions::restore,
+                    referenceTime = homeState.referenceTime,
                 )
             }
             composable(
@@ -238,7 +296,7 @@ fun MainNavigation(
             cancelLabel = "Cancel",
             confirmLabel = "Log out",
             onCancel = { showLogoutDialog = false },
-            onConfirm = { showLogoutDialog = false; onLogout() },
+            onConfirm = { showLogoutDialog = false; wishInteractions.clear(); onLogout() },
             dialogTag = "logout_dialog",
             cancelTag = "logout_cancel",
             confirmTag = "logout_confirm",

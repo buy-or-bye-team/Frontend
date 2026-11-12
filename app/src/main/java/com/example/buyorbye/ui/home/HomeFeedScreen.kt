@@ -433,5 +433,6 @@ private fun FeedCategoryFilter.label(): String = stringResource(
         FeedCategoryFilter.Home -> R.string.category_home
         FeedCategoryFilter.Food -> R.string.category_food
         FeedCategoryFilter.Hobby -> R.string.category_hobby
+        FeedCategoryFilter.Other -> R.string.category_other
     },
 )

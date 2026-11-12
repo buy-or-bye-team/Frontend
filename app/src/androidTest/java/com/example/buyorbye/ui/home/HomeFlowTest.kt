@@ -73,6 +73,27 @@ class HomeFlowTest {
     }
 
     @Test
+    fun externalDetailBackDoesNotComposeHomeBeforeNavigationPops() {
+        var backCount = 0
+        composeRule.setContent {
+            BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
+                HomeFlow(
+                    onNewWishClick = {},
+                    onWishClick = {},
+                    initialSelectedWishId = MockFeedRepository.AIRPODS_ID,
+                    viewModel = homeViewModel(),
+                    onDetailBack = { backCount++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("detail_back").performClick()
+        composeRule.runOnIdle { assertEquals(1, backCount) }
+        composeRule.onNodeWithText("Wish details").assertIsDisplayed()
+        composeRule.onNodeWithTag("wish_feed").assertDoesNotExist()
+    }
+
+    @Test
     fun deleteUndoKeepsDetailAndHomeCommentCountsConsistent() {
         val viewModel = homeViewModel()
 

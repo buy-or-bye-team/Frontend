@@ -70,12 +70,14 @@ fun MyPageScreen(
     showBottomNavigation: Boolean = true,
     onPointsClick: (() -> Unit)? = null,
     onReviewClick: ((String) -> Unit)? = null,
+    onWishClick: ((String) -> Unit)? = null,
     onLogoutClick: (() -> Unit)? = null,
     onMyCommentsClick: (() -> Unit)? = null,
+    onInterestedClick: (() -> Unit)? = null,
     onNotInterestedClick: (() -> Unit)? = null,
 ) {
     MyPageContent(data, modifier, MyPageTab.Wishes, showBottomNavigation, onPointsClick, onReviewClick,
-        onLogoutClick, onMyCommentsClick, onNotInterestedClick)
+        onWishClick, onLogoutClick, onMyCommentsClick, onInterestedClick, onNotInterestedClick)
 }
 
 @Composable
@@ -86,8 +88,10 @@ private fun MyPageContent(
     showBottomNavigation: Boolean,
     onPointsClick: (() -> Unit)?,
     onReviewClick: ((String) -> Unit)?,
+    onWishClick: ((String) -> Unit)?,
     onLogoutClick: (() -> Unit)?,
     onMyCommentsClick: (() -> Unit)?,
+    onInterestedClick: (() -> Unit)?,
     onNotInterestedClick: (() -> Unit)?,
 ) {
     var selectedTabName by rememberSaveable { mutableStateOf(initialTab.name) }
@@ -98,7 +102,7 @@ private fun MyPageContent(
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .testTag("my_page_screen"),
     ) {
-        MyAppBar(onLogoutClick, onMyCommentsClick, onNotInterestedClick)
+        MyAppBar(onLogoutClick, onMyCommentsClick, onInterestedClick, onNotInterestedClick)
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp).testTag("my_page_content"),
@@ -114,12 +118,15 @@ private fun MyPageContent(
             Spacer(Modifier.height(12.dp))
             if (selectedTab == MyPageTab.Wishes) {
                 data.wishes.forEachIndexed { index, wish ->
-                    MyPageWishRow(wish, onReviewClick?.let { callback -> { callback(wish.id) } })
+                    MyPageWishRow(wish,
+                        onReviewClick = onReviewClick?.let { callback -> { callback(wish.id) } },
+                        onWishClick = onWishClick?.let { callback -> { callback(wish.feedWishId) } })
                     if (index < data.wishes.lastIndex) Spacer(Modifier.height(12.dp))
                 }
             } else {
                 data.votes.forEachIndexed { index, vote ->
-                    MyPageVoteRow(vote)
+                    MyPageVoteRow(vote,
+                        onWishClick?.let { callback -> { callback(vote.feedWishId) } })
                     if (index < data.votes.lastIndex) Spacer(Modifier.height(12.dp))
                 }
             }
@@ -133,6 +140,7 @@ private fun MyPageContent(
 private fun MyAppBar(
     onLogoutClick: (() -> Unit)?,
     onMyCommentsClick: (() -> Unit)?,
+    onInterestedClick: (() -> Unit)?,
     onNotInterestedClick: (() -> Unit)?,
 ) {
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
@@ -161,6 +169,9 @@ private fun MyAppBar(
                         ActionMenuItem("My comments", "my_menu_comments", {
                             menuExpanded = false; onMyCommentsClick?.invoke()
                         }, subtitle = "Comments you've written", enabled = onMyCommentsClick != null),
+                        ActionMenuItem("Interested", "my_menu_interested", {
+                            menuExpanded = false; onInterestedClick?.invoke()
+                        }, subtitle = "Wishes you marked as interesting", enabled = onInterestedClick != null),
                         ActionMenuItem("Not interested", "my_menu_not_interested", {
                             menuExpanded = false; onNotInterestedClick?.invoke()
                         }, subtitle = "Wishes you hid from your feed", enabled = onNotInterestedClick != null),
@@ -272,9 +283,11 @@ private fun MyTabs(selected: MyPageTab, onSelect: (MyPageTab) -> Unit) {
 }
 
 @Composable
-private fun MyPageVoteRow(vote: MyPageVote) {
+private fun MyPageVoteRow(vote: MyPageVote, onWishClick: (() -> Unit)? = null) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(72.dp).testTag("my_vote_row_${vote.id}"),
+        modifier = Modifier.fillMaxWidth().height(72.dp)
+            .then(onWishClick?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier)
+            .testTag("my_vote_row_${vote.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MyPageThumbnail()
@@ -394,6 +407,8 @@ private fun MyPageVotesPreview() {
     BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
         MyPageContent(MyPageMockData.sample, Modifier, initialTab = MyPageTab.Votes,
             showBottomNavigation = true, onPointsClick = null, onReviewClick = null,
-            onLogoutClick = null, onMyCommentsClick = null, onNotInterestedClick = null)
+            onWishClick = null,
+            onLogoutClick = null, onMyCommentsClick = null, onInterestedClick = null,
+            onNotInterestedClick = null)
     }
 }

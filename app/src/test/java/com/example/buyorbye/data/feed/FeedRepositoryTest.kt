@@ -353,6 +353,35 @@ class FeedRepositoryTest {
         )
     }
 
+    @Test
+    fun otherFilterCombinesWithScopeAndSortAndAllRestoresCategories() {
+        val olderOther = wish(id = "older-other", createdAt = referenceTime.minusSeconds(20))
+            .copy(category = WishCategory.Other)
+        val newerOther = wish(id = "newer-other", priceMinorUnits = 200,
+            createdAt = referenceTime.minusSeconds(10))
+            .copy(category = WishCategory.Other)
+        val friendOther = wish(id = "friend-other")
+            .copy(scope = FeedScope.Friends, category = WishCategory.Other)
+        val electronics = wish(id = "electronics").copy(category = WishCategory.Electronics)
+        val wishes = listOf(olderOther, electronics, friendOther, newerOther)
+
+        assertEquals(listOf("newer-other", "older-other"),
+            filterAndSortWishes(wishes, FeedScope.Public, FeedCategoryFilter.Other,
+                FeedSortOption.Newest).map { it.id })
+        assertEquals(listOf("older-other", "newer-other"),
+            filterAndSortWishes(wishes, FeedScope.Public, FeedCategoryFilter.Other,
+                FeedSortOption.PriceLowToHigh).map { it.id })
+        assertEquals(listOf("friend-other"),
+            filterAndSortWishes(wishes, FeedScope.Friends, FeedCategoryFilter.Other,
+                FeedSortOption.Newest).map { it.id })
+        assertEquals(listOf("electronics", "newer-other", "older-other"),
+            filterAndSortWishes(wishes, FeedScope.Public, FeedCategoryFilter.All,
+                FeedSortOption.Newest).map { it.id })
+        assertEquals(listOf("electronics"),
+            filterAndSortWishes(wishes, FeedScope.Public, FeedCategoryFilter.Electronics,
+                FeedSortOption.Newest).map { it.id })
+    }
+
     private fun ids(wishes: List<Wish>, option: FeedSortOption): List<String> =
         sortWishes(wishes, option).map { it.id }
 

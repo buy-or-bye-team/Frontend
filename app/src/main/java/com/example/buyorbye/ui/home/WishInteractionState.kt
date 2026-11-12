@@ -16,15 +16,27 @@ class WishInteractionState {
         private set
 
     fun toggleInterested(wishId: String) {
-        interestedIds = if (wishId in interestedIds) interestedIds - wishId else interestedIds + wishId
+        if (wishId in interestedIds) {
+            interestedIds = interestedIds - wishId
+        } else {
+            hiddenIds = hiddenIds - wishId
+            interestedIds = interestedIds + wishId
+        }
     }
 
     fun hide(wishId: String) {
+        interestedIds = interestedIds - wishId
         hiddenIds = hiddenIds + wishId
     }
 
     fun restore(wishId: String) {
         hiddenIds = hiddenIds - wishId
+    }
+
+    fun clear() {
+        interestedIds = emptySet()
+        hiddenIds = emptySet()
+        reportedIds = emptySet()
     }
 
     /** Returns false for a duplicate mock report. Nothing is sent to a server. */

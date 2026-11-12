@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.test.espresso.Espresso.pressBack
 import com.example.buyorbye.ui.theme.BuyOrByeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -137,5 +138,30 @@ class PurchaseReviewScreenTest {
         composeRule.onNodeWithTag("review_choice_Bought").performClick()
         composeRule.onNodeWithTag("review_submit").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("review_input").assertIsDisplayed()
+    }
+
+    @Test
+    fun dirtyBackUsesSharedDialogAndKeepsDraftUntilDiscard() {
+        var backCount = 0
+        showScreen(onBack = { backCount++ })
+        composeRule.onNodeWithTag("review_choice_Bought").performClick()
+        composeRule.onNodeWithTag("review_star_3").performClick()
+        composeRule.onNodeWithTag("review_input").performTextInput("Keep this draft")
+        composeRule.onNodeWithTag("review_back").performClick()
+        composeRule.onNodeWithTag("review_discard_dialog").assertIsDisplayed()
+        composeRule.onNodeWithText("Discard review?").assertIsDisplayed()
+        composeRule.onNodeWithText("Your review changes will be lost.").assertIsDisplayed()
+        composeRule.onNodeWithTag("review_discard_cancel").assertTextEquals("Keep editing")
+            .performClick()
+        composeRule.onNodeWithTag("review_input").assertTextEquals("Keep this draft")
+        composeRule.runOnIdle { assertEquals(0, backCount) }
+        composeRule.onNodeWithTag("review_back").performClick()
+        pressBack()
+        composeRule.onNodeWithTag("review_discard_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("review_input").assertTextEquals("Keep this draft")
+        composeRule.onNodeWithTag("review_back").performClick()
+        composeRule.onNodeWithTag("review_discard_confirm").assertTextEquals("Discard")
+            .performClick()
+        composeRule.runOnIdle { assertEquals(1, backCount) }
     }
 }

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.example.buyorbye.ui.points.PointsMockData
+import com.example.buyorbye.data.feed.MockFeedRepository
 import com.example.buyorbye.ui.theme.BuyOrByeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -24,11 +25,36 @@ import org.junit.Test
 class MyPageScreenTest {
     @get:Rule val composeRule = createComposeRule()
 
-    private fun showScreen(modifier: Modifier = Modifier) {
+    private fun showScreen(
+        modifier: Modifier = Modifier,
+        onWishClick: ((String) -> Unit)? = null,
+        onReviewClick: ((String) -> Unit)? = null,
+    ) {
         composeRule.setContent {
             BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
-                MyPageScreen(MyPageMockData.sample, modifier)
+                MyPageScreen(MyPageMockData.sample, modifier,
+                    onWishClick = onWishClick, onReviewClick = onReviewClick)
             }
+        }
+    }
+
+    @Test
+    fun wishAndVoteRowsOpenMappedWishButReviewUsesItsOwnAction() {
+        val openedWishes = mutableListOf<String>()
+        val openedReviews = mutableListOf<String>()
+        showScreen(onWishClick = { openedWishes += it },
+            onReviewClick = { openedReviews += it })
+        composeRule.onNodeWithTag("my_wish_row_my-wish-airpods").performClick()
+        composeRule.onNodeWithTag("my_review_my-wish-airpods").performClick()
+        composeRule.onNodeWithTag("my_wish_row_my-wish-vacuum").performScrollTo().performClick()
+        composeRule.onNodeWithTag("my_tab_Votes").performScrollTo().performClick()
+        composeRule.onNodeWithTag("my_vote_row_my-vote-keyboard").performScrollTo().performClick()
+        composeRule.onNodeWithTag("my_vote_row_my-vote-headphones").performScrollTo().performClick()
+        composeRule.runOnIdle {
+            assertEquals(listOf(MockFeedRepository.AIRPODS_ID, MockFeedRepository.ROBOT_VACUUM_ID,
+                MockFeedRepository.MECHANICAL_KEYBOARD_ID, MockFeedRepository.WIRELESS_HEADPHONES_ID),
+                openedWishes)
+            assertEquals(listOf("my-wish-airpods"), openedReviews)
         }
     }
 
