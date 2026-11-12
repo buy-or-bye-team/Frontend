@@ -1,5 +1,6 @@
 package com.example.buyorbye.ui.my
 
+import com.example.buyorbye.data.feed.MockFeedRepository
 import com.example.buyorbye.ui.friends.FriendsMockData
 import com.example.buyorbye.ui.points.PointsMockData
 
@@ -10,6 +11,7 @@ data class MyPageProfile(
 
 data class MyPageWish(
     val id: String,
+    val feedWishId: String,
     val name: String,
     val summary: String,
 )
@@ -18,6 +20,7 @@ enum class MyPageVoteChoice { Buy, Bye }
 
 data class MyPageVote(
     val id: String,
+    val feedWishId: String,
     val name: String,
     val choice: MyPageVoteChoice,
 )
@@ -40,13 +43,17 @@ object MyPageMockData {
         followersCount = FriendsMockData.users.count { it.followsMe },
         followingCount = FriendsMockData.users.count { it.initiallyFollowing },
         wishes = listOf(
-            MyPageWish("my-wish-airpods", "AirPods Pro (2nd gen)", "Buy 62% · 12 comments"),
-            MyPageWish("my-wish-vacuum", "Budget robot vacuum", "Bye 65% · 8 comments"),
+            MyPageWish("my-wish-airpods", MockFeedRepository.AIRPODS_ID,
+                "AirPods Pro (2nd gen)", "Buy 62% · 12 comments"),
+            MyPageWish("my-wish-vacuum", MockFeedRepository.ROBOT_VACUUM_ID,
+                "Budget robot vacuum", "Bye 65% · 8 comments"),
         ),
-        // My votes are independent display-only Mock activity, not FeedRepository.localVote.
+        // My votes are display-only Mock activity; feedWishId links rows to their detail.
         votes = listOf(
-            MyPageVote("my-vote-keyboard", "Mechanical keyboard", MyPageVoteChoice.Buy),
-            MyPageVote("my-vote-headphones", "Wireless headphones", MyPageVoteChoice.Bye),
+            MyPageVote("my-vote-keyboard", MockFeedRepository.MECHANICAL_KEYBOARD_ID,
+                "Mechanical keyboard", MyPageVoteChoice.Buy),
+            MyPageVote("my-vote-headphones", MockFeedRepository.WIRELESS_HEADPHONES_ID,
+                "Wireless headphones", MyPageVoteChoice.Bye),
         ),
     )
 }

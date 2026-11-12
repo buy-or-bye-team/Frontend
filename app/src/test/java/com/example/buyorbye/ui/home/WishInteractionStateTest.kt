@@ -29,4 +29,55 @@ class WishInteractionStateTest {
         assertTrue(state.hiddenIds.isEmpty())
         assertEquals(setOf("a"), state.reportedIds)
     }
+
+    @Test
+    fun logoutClearsAllSessionInteractions() {
+        val state = WishInteractionState()
+        state.toggleInterested("a")
+        state.hide("b")
+        state.report("c")
+        state.clear()
+        assertTrue(state.interestedIds.isEmpty())
+        assertTrue(state.hiddenIds.isEmpty())
+        assertTrue(state.reportedIds.isEmpty())
+    }
+
+    @Test
+    fun interestedAndHiddenAreMutuallyExclusiveForEachWish() {
+        val state = WishInteractionState()
+        state.hide("a")
+        state.toggleInterested("a")
+        assertEquals(setOf("a"), state.interestedIds)
+        assertTrue(state.hiddenIds.isEmpty())
+
+        state.toggleInterested("b")
+        state.hide("a")
+        assertEquals(setOf("b"), state.interestedIds)
+        assertEquals(setOf("a"), state.hiddenIds)
+
+        state.hide("b")
+        assertTrue(state.interestedIds.isEmpty())
+        assertEquals(setOf("a", "b"), state.hiddenIds)
+        state.toggleInterested("a")
+        assertEquals(setOf("a"), state.interestedIds)
+        assertEquals(setOf("b"), state.hiddenIds)
+        state.toggleInterested("a")
+        assertTrue(state.interestedIds.isEmpty())
+        assertEquals(setOf("b"), state.hiddenIds)
+        state.restore("b")
+        assertTrue(state.interestedIds.isEmpty())
+        assertTrue(state.hiddenIds.isEmpty())
+    }
+
+    @Test
+    fun undoDoesNotRestorePreviousInterestOrAffectReports() {
+        val state = WishInteractionState()
+        state.toggleInterested("a")
+        state.report("a")
+        state.hide("a")
+        state.restore("a")
+        assertTrue(state.interestedIds.isEmpty())
+        assertTrue(state.hiddenIds.isEmpty())
+        assertEquals(setOf("a"), state.reportedIds)
+    }
 }

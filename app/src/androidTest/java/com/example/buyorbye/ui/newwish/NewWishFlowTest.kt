@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.espresso.Espresso
 import com.example.buyorbye.data.feed.MockCommentRepository
@@ -75,6 +76,16 @@ class NewWishFlowTest {
             .assertTextEquals("No end time · Voting stays open until you close it.")
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.onNodeWithText("3 wishes").assertIsDisplayed()
+        composeRule.onNodeWithTag("category_row").performScrollToNode(
+            androidx.compose.ui.test.hasText("Other"))
+        composeRule.onNodeWithTag("category_Other").performClick().assertIsSelected()
+        composeRule.onNodeWithText("1 wish").assertIsDisplayed()
+        composeRule.onNodeWithText("Process-local camera").assertIsDisplayed()
+        composeRule.onNodeWithText("AirPods Pro (2nd gen)").assertDoesNotExist()
+        composeRule.onNodeWithTag("category_row").performScrollToNode(
+            androidx.compose.ui.test.hasText("All"))
+        composeRule.onNodeWithTag("category_All").performClick().assertIsSelected()
         composeRule.onNodeWithText("3 wishes").assertIsDisplayed()
         composeRule.runOnIdle {
             assertTrue(feedViewModel.uiState.value.allWishes.any { it.id == "new-wish-1" })

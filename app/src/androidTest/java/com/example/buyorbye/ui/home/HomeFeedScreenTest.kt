@@ -86,6 +86,9 @@ class HomeFeedScreenTest {
 
         composeRule.onNodeWithTag("category_row").performScrollToNode(hasText("Hobby"))
         composeRule.onNodeWithText("Hobby").assertIsDisplayed()
+        composeRule.onNodeWithTag("category_row").performScrollToNode(hasText("Other"))
+        composeRule.onNodeWithTag("category_Other").assertIsDisplayed().performClick().assertIsSelected()
+        composeRule.onNodeWithText("0 wishes").assertIsDisplayed()
         composeRule.onNodeWithText("Beauty").performClick()
         composeRule.onNodeWithText("0 wishes").assertIsDisplayed()
         composeRule.onNodeWithText("No wishes found.").assertIsDisplayed()

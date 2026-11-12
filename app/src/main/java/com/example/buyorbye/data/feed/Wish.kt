@@ -26,6 +26,7 @@ enum class FeedCategoryFilter {
     Home,
     Food,
     Hobby,
+    Other,
 }
 
 enum class FeedSortOption {
@@ -104,4 +105,5 @@ internal fun FeedCategoryFilter.matches(category: WishCategory): Boolean = when 
     FeedCategoryFilter.Home -> category == WishCategory.Home
     FeedCategoryFilter.Food -> category == WishCategory.Food
     FeedCategoryFilter.Hobby -> category == WishCategory.Hobby
+    FeedCategoryFilter.Other -> category == WishCategory.Other
 }

@@ -25,8 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -52,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.buyorbye.ui.components.ConfirmationDialog
 import com.example.buyorbye.ui.theme.BuyOrByeTheme
 import com.example.buyorbye.ui.theme.Inter
 import kotlinx.coroutines.launch
@@ -93,19 +92,16 @@ fun PurchaseReviewScreen(
     }
     BackHandler(onBack = requestBack)
     if (showDiscardDialog) {
-        AlertDialog(
-            onDismissRequest = { showDiscardDialog = false },
-            title = { Text("Discard review?") },
-            text = { Text("Your review changes will be lost.") },
-            confirmButton = {
-                TextButton(onClick = { showDiscardDialog = false; onBack() },
-                    modifier = Modifier.testTag("review_discard_confirm")) { Text("Discard") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDiscardDialog = false },
-                    modifier = Modifier.testTag("review_discard_cancel")) { Text("Keep editing") }
-            },
-            modifier = Modifier.testTag("review_discard_dialog"),
+        ConfirmationDialog(
+            title = "Discard review?",
+            message = "Your review changes will be lost.",
+            cancelLabel = "Keep editing",
+            confirmLabel = "Discard",
+            onCancel = { showDiscardDialog = false },
+            onConfirm = { showDiscardDialog = false; onBack() },
+            dialogTag = "review_discard_dialog",
+            cancelTag = "review_discard_cancel",
+            confirmTag = "review_discard_confirm",
         )
     }
 

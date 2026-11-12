@@ -34,9 +34,15 @@ private val ReviewBorder = Color(0xFFD1D5DB)
 private val ReviewText = Color(0xFF374151)
 
 @Composable
-internal fun MyPageWishRow(wish: MyPageWish, onReviewClick: (() -> Unit)? = null) {
+internal fun MyPageWishRow(
+    wish: MyPageWish,
+    onReviewClick: (() -> Unit)? = null,
+    onWishClick: (() -> Unit)? = null,
+) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(72.dp).testTag("my_wish_row_${wish.id}"),
+        modifier = Modifier.fillMaxWidth().height(72.dp)
+            .then(onWishClick?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier)
+            .testTag("my_wish_row_${wish.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MyPageThumbnail()

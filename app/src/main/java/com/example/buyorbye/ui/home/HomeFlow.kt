@@ -35,9 +35,8 @@ fun HomeFlow(
     onHomeRootChanged: (Boolean) -> Unit = {},
     followState: FollowState = rememberFollowState(FriendsMockData.users.filter { it.initiallyFollowing }.map { it.id }.toSet()),
     wishInteractions: WishInteractionState = remember { WishInteractionState() },
-    requestedWishId: String? = null,
-    onRequestedWishHandled: () -> Unit = {},
     onReportFeedback: (String) -> Unit = {},
+    onDetailBack: (() -> Unit)? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedWishId by rememberSaveable { mutableStateOf(initialSelectedWishId) }
@@ -50,13 +49,6 @@ fun HomeFlow(
     LaunchedEffect(selectedWishId, selectedWish) {
         if (selectedWishId != null && selectedWish == null) selectedWishId = null
     }
-    LaunchedEffect(requestedWishId, uiState.allWishes) {
-        if (requestedWishId != null && uiState.allWishes.any { it.id == requestedWishId }) {
-            selectedWishId = requestedWishId
-            onRequestedWishHandled()
-        }
-    }
-
     if (isCreatingWish) {
         NewWishRoute(
             onBack = { isCreatingWish = false },
@@ -71,7 +63,9 @@ fun HomeFlow(
         )
     } else if (selectedWishId != null && selectedWish != null) {
         val wishId = selectedWish.id
-        val onBack = { selectedWishId = null }
+        val onBack = {
+            if (onDetailBack != null) onDetailBack() else selectedWishId = null
+        }
         BackHandler(onBack = onBack)
         WishDetailRoute(
             uiState = WishDetailUiState(

@@ -24,10 +24,10 @@ import org.junit.Assert.assertEquals
 class MainNavigationTest {
     @get:Rule val composeRule = createComposeRule()
 
-    private fun showMain() {
+    private fun showMain(onLogout: () -> Unit = {}) {
         composeRule.setContent {
             BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
-                MainNavigation(onLogout = {})
+                MainNavigation(onLogout = onLogout)
             }
         }
     }
@@ -35,6 +35,142 @@ class MainNavigationTest {
     private fun tab(name: String) {
         composeRule.onNodeWithTag("main_bottom_$name").performClick()
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun myWishAndVoteDetailsReturnToTheSameMyTab() {
+        showMain()
+        tab("My")
+        composeRule.onNodeWithTag("my_wish_row_my-wish-airpods").performClick()
+        composeRule.onNodeWithText("Wish details").assertIsDisplayed()
+        composeRule.onNodeWithText("AirPods Pro (2nd gen)").assertIsDisplayed()
+        composeRule.onNodeWithTag("main_bottom_navigation").assertDoesNotExist()
+        composeRule.onNodeWithTag("detail_back").performClick()
+        composeRule.onNodeWithTag("wish_feed").assertDoesNotExist()
+        composeRule.onNodeWithTag("my_tab_Wishes").assertIsSelected()
+        composeRule.onNodeWithTag("main_bottom_My").assertIsSelected()
+
+        composeRule.onNodeWithTag("my_wish_row_my-wish-vacuum").performScrollTo().performClick()
+        composeRule.onNodeWithText("Budget robot vacuum").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_back").performClick()
+        composeRule.onNodeWithTag("wish_feed").assertDoesNotExist()
+        composeRule.onNodeWithTag("my_tab_Wishes").assertIsSelected()
+
+        composeRule.onNodeWithTag("my_tab_Votes").performScrollTo().performClick()
+        composeRule.onNodeWithTag("my_vote_row_my-vote-keyboard").performScrollTo().performClick()
+        composeRule.onNodeWithText("Mechanical keyboard").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_back").performClick()
+        composeRule.onNodeWithTag("wish_feed").assertDoesNotExist()
+        composeRule.onNodeWithTag("my_tab_Votes").assertIsSelected()
+        composeRule.onNodeWithTag("my_vote_row_my-vote-headphones").performScrollTo().performClick()
+        composeRule.onNodeWithText("Wireless headphones").assertIsDisplayed()
+        pressBack()
+        composeRule.onNodeWithTag("wish_feed").assertDoesNotExist()
+        composeRule.onNodeWithTag("my_tab_Votes").assertIsSelected()
+        composeRule.onNodeWithTag("main_bottom_My").assertIsSelected()
+    }
+
+    @Test
+    fun hidingInterestedWishUpdatesBothListsAndCounts() {
+        showMain()
+        val id = MockFeedRepository.AIRPODS_ID
+        composeRule.onNodeWithTag("wish_menu_$id").performClick()
+        composeRule.onNodeWithTag("wish_interested_$id").performClick()
+        tab("My")
+        composeRule.onNodeWithTag("my_menu_button").performClick()
+        composeRule.onNodeWithTag("my_menu_interested").performClick()
+        composeRule.onNodeWithTag("interested_count").assertTextEquals("1 wishes you marked as interesting")
+        composeRule.onNodeWithTag("my_subscreen_back").performClick()
+        tab("Home")
+        composeRule.onNodeWithTag("wish_menu_$id").performClick()
+        composeRule.onNodeWithTag("wish_not_interested_$id").performClick()
+        tab("My")
+        composeRule.onNodeWithTag("my_menu_button").performClick()
+        composeRule.onNodeWithTag("my_menu_interested").performClick()
+        composeRule.onNodeWithTag("interested_count").assertTextEquals("0 wishes you marked as interesting")
+        composeRule.onNodeWithTag("interested_empty").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_subscreen_back").performClick()
+        composeRule.onNodeWithTag("my_menu_button").performClick()
+        composeRule.onNodeWithTag("my_menu_not_interested").performClick()
+        composeRule.onNodeWithTag("not_interested_count").assertTextEquals("1 hidden wishes")
+        composeRule.onNodeWithTag("restore_wish_$id").performClick()
+        composeRule.onNodeWithTag("not_interested_count").assertTextEquals("0 hidden wishes")
+        composeRule.onNodeWithTag("not_interested_empty").assertIsDisplayed()
+    }
+
+    @Test
+    fun interestedMenuShowsSharedWishesAndDetailReturnsToInterested() {
+        showMain()
+        val id = MockFeedRepository.AIRPODS_ID
+        composeRule.onNodeWithTag("wish_menu_$id").performClick()
+        composeRule.onNodeWithTag("wish_interested_$id").performClick()
+        tab("My")
+        composeRule.onNodeWithTag("my_menu_button").performClick()
+        composeRule.onNodeWithTag("my_menu_comments").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_menu_interested").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_menu_not_interested").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_logout").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_menu_interested").performClick()
+        composeRule.onNodeWithTag("main_bottom_navigation").assertDoesNotExist()
+        composeRule.onNodeWithTag("interested_count").assertTextEquals("1 wishes you marked as interesting")
+        composeRule.onNodeWithTag("interested_vote_$id").assertTextEquals("Vote").performClick()
+        composeRule.onNodeWithText("Wish details").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_vote_buy").performScrollTo().performClick()
+        composeRule.onNodeWithTag("detail_back").performClick()
+        composeRule.onNodeWithTag("interested_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("interested_vote_$id").assertTextEquals("✓ Voted")
+        composeRule.onNodeWithTag("interested_wish_$id").performClick()
+        composeRule.onNodeWithText("Wish details").assertIsDisplayed()
+        pressBack()
+        composeRule.onNodeWithTag("interested_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_subscreen_back").performClick()
+        composeRule.onNodeWithTag("my_page_screen").assertIsDisplayed()
+    }
+
+    @Test
+    fun interestedEmptyAndCommentDeleteUseSharedState() {
+        showMain()
+        tab("My")
+        composeRule.onNodeWithTag("my_menu_button").performClick()
+        composeRule.onNodeWithTag("my_menu_interested").performClick()
+        composeRule.onNodeWithTag("interested_empty").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_subscreen_back").performClick()
+        tab("Home")
+        val id = MockFeedRepository.AIRPODS_ID
+        composeRule.onNodeWithTag("wish_card_$id").performClick()
+        composeRule.onNodeWithTag("detail_comment_input").performTextInput("Delete from My")
+        composeRule.onNodeWithTag("detail_send_comment").performClick()
+        composeRule.onNodeWithTag("detail_back").performClick()
+        tab("My")
+        composeRule.onNodeWithTag("my_menu_button").performClick()
+        composeRule.onNodeWithTag("my_menu_comments").performClick()
+        composeRule.onNodeWithTag("my_comments_count").assertTextEquals("1 comments")
+        composeRule.onNodeWithText("Delete from My").assertIsDisplayed()
+        composeRule.onNodeWithTag("delete_comment_$id-local-1").performClick()
+        composeRule.onNodeWithTag("my_comments_empty").assertIsDisplayed()
+    }
+
+    @Test
+    fun logoutClearsInterestedAndHiddenSessionState() {
+        var logoutCount = 0
+        showMain(onLogout = { logoutCount++ })
+        val id = MockFeedRepository.AIRPODS_ID
+        composeRule.onNodeWithTag("wish_menu_$id").performClick()
+        composeRule.onNodeWithTag("wish_interested_$id").performClick()
+        composeRule.onNodeWithTag("wish_menu_$id").performClick()
+        composeRule.onNodeWithTag("wish_not_interested_$id").performClick()
+        tab("My")
+        composeRule.onNodeWithTag("my_menu_button").performClick()
+        composeRule.onNodeWithTag("my_logout").performClick()
+        composeRule.onNodeWithTag("logout_confirm").performClick()
+        composeRule.runOnIdle { assertEquals(1, logoutCount) }
+        composeRule.onNodeWithTag("my_menu_button").performClick()
+        composeRule.onNodeWithTag("my_menu_interested").performClick()
+        composeRule.onNodeWithTag("interested_empty").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_subscreen_back").performClick()
+        composeRule.onNodeWithTag("my_menu_button").performClick()
+        composeRule.onNodeWithTag("my_menu_not_interested").performClick()
+        composeRule.onNodeWithTag("not_interested_empty").assertIsDisplayed()
     }
 
     @Test
@@ -116,6 +252,10 @@ class MainNavigationTest {
         composeRule.onNodeWithText("My 5B comment").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("Wish details").assertIsDisplayed()
         composeRule.onNodeWithText("AirPods Pro (2nd gen)").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_back").performClick()
+        composeRule.onNodeWithTag("my_comments_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("wish_feed").assertDoesNotExist()
+        composeRule.onNodeWithText("My 5B comment").assertIsDisplayed()
     }
 
     @Test
