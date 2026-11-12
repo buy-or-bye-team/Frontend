@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -17,6 +18,9 @@ import com.example.buyorbye.ui.detail.WishDetailRoute
 import com.example.buyorbye.ui.detail.WishDetailUiState
 import com.example.buyorbye.ui.newwish.NewWishRoute
 import com.example.buyorbye.ui.newwish.NewWishViewModel
+import com.example.buyorbye.ui.follow.FollowState
+import com.example.buyorbye.ui.follow.rememberFollowState
+import com.example.buyorbye.ui.friends.FriendsMockData
 
 @Composable
 fun HomeFlow(
@@ -29,6 +33,11 @@ fun HomeFlow(
     homeListState: LazyListState = rememberLazyListState(),
     onAuthorClick: (String) -> Unit = {},
     onHomeRootChanged: (Boolean) -> Unit = {},
+    followState: FollowState = rememberFollowState(FriendsMockData.users.filter { it.initiallyFollowing }.map { it.id }.toSet()),
+    wishInteractions: WishInteractionState = remember { WishInteractionState() },
+    requestedWishId: String? = null,
+    onRequestedWishHandled: () -> Unit = {},
+    onReportFeedback: (String) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedWishId by rememberSaveable { mutableStateOf(initialSelectedWishId) }
@@ -40,6 +49,12 @@ fun HomeFlow(
 
     LaunchedEffect(selectedWishId, selectedWish) {
         if (selectedWishId != null && selectedWish == null) selectedWishId = null
+    }
+    LaunchedEffect(requestedWishId, uiState.allWishes) {
+        if (requestedWishId != null && uiState.allWishes.any { it.id == requestedWishId }) {
+            selectedWishId = requestedWishId
+            onRequestedWishHandled()
+        }
     }
 
     if (isCreatingWish) {
@@ -90,6 +105,9 @@ fun HomeFlow(
             modifier = modifier,
             viewModel = viewModel,
             listState = homeListState,
+            followState = followState,
+            wishInteractions = wishInteractions,
+            onReportFeedback = onReportFeedback,
         )
     }
 }

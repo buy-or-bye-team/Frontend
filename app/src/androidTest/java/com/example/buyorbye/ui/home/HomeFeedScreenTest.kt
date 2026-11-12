@@ -1,11 +1,14 @@
 package com.example.buyorbye.ui.home
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -15,6 +18,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.example.buyorbye.data.feed.FeedCategoryFilter
 import com.example.buyorbye.data.feed.FeedScope
 import com.example.buyorbye.data.feed.MockFeedRepository
@@ -24,6 +29,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -151,5 +157,57 @@ class HomeFeedScreenTest {
         }
         composeRule.onNodeWithText("Buy 35%").assertIsDisplayed()
         composeRule.onNodeWithText("Bye 65%").assertIsDisplayed()
+    }
+
+    @Test
+    fun filtersShareCardStartLineAndMetaCountsStayOnOneLineAtNarrowWidth() {
+        val repository = MockFeedRepository(clock)
+        val id = MockFeedRepository.AIRPODS_ID
+        var state by mutableStateOf(HomeFeedUiState(
+            allWishes = repository.getWishes(), referenceTime = repository.referenceTime))
+        composeRule.setContent {
+            BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
+                Box(Modifier.width(280.dp)) {
+                    HomeFeedScreen(
+                        uiState = state,
+                        onNewWishClick = {},
+                        onWishClick = {},
+                        onScopeSelected = { state = state.copy(selectedScope = it) },
+                        onCategorySelected = { state = state.copy(selectedCategory = it) },
+                        onSortClick = {},
+                        onVote = { wishId, choice ->
+                            state = state.copy(allWishes = repository.vote(wishId, choice))
+                        },
+                    )
+                }
+            }
+        }
+        val startTags = listOf("scope_Public", "category_All", "sort_button", "wish_card_$id")
+        val starts = startTags.map { composeRule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.left }
+        starts.forEach { assertEquals(starts.first(), it, 1f) }
+
+        fun assertMetaLine(comments: String, votes: String) {
+            val commentNode = composeRule.onNodeWithTag("wish_comment_count_$id", useUnmergedTree = true)
+            val separatorNode = composeRule.onNodeWithTag("wish_meta_separator_$id", useUnmergedTree = true)
+            val voteNode = composeRule.onNodeWithTag("wish_total_votes_$id", useUnmergedTree = true)
+            commentNode.assertTextEquals(comments)
+            separatorNode.assertTextEquals("·")
+            voteNode.assertTextEquals(votes)
+            val commentBounds = commentNode.fetchSemanticsNode().boundsInRoot
+            val separatorBounds = separatorNode.fetchSemanticsNode().boundsInRoot
+            val voteBounds = voteNode.fetchSemanticsNode().boundsInRoot
+            val rowBounds = composeRule.onNodeWithTag("wish_engagement_meta_$id", useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot
+            assertTrue(commentBounds.right <= separatorBounds.left + 1f)
+            assertTrue(separatorBounds.right <= voteBounds.left + 1f)
+            assertEquals(commentBounds.center.y, separatorBounds.center.y, 2f)
+            assertEquals(separatorBounds.center.y, voteBounds.center.y, 2f)
+            assertTrue(voteBounds.right <= rowBounds.right + 1f)
+        }
+        assertMetaLine("12 comments", "100 votes")
+        composeRule.onNodeWithTag("vote_bye_$id").performClick()
+        assertMetaLine("12 comments", "101 votes")
+        composeRule.runOnIdle { state = state.copy(allWishes = repository.incrementCommentCount(id)) }
+        assertMetaLine("13 comments", "101 votes")
     }
 }

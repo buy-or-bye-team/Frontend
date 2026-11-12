@@ -10,9 +10,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -21,9 +25,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
+import androidx.test.espresso.Espresso
 import com.example.buyorbye.data.auth.MockSignUpRepository
 import com.example.buyorbye.data.auth.NicknameAvailabilityResult
 import com.example.buyorbye.data.auth.SignUpRepository
@@ -230,6 +236,17 @@ class SignUpScreenTest {
         val successCount = AtomicInteger(0)
         val viewModel = SignUpViewModel(MockSignUpRepository(delayMillis = 0))
 
+        fun clickCreateAccount() {
+            Espresso.closeSoftKeyboard()
+            composeRule.onNodeWithTag("create_account").performScrollTo()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("create_account")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assert(hasClickAction())
+            composeRule.onNodeWithTag("create_account").performClick()
+        }
+
         composeRule.setContent {
             BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
                 SignUpRoute(
@@ -240,56 +257,64 @@ class SignUpScreenTest {
             }
         }
 
-        composeRule.onNodeWithTag("create_account").performClick()
+        clickCreateAccount()
         waitForFeedback("nickname_feedback", SignUpValidator.NICKNAME_REQUIRED)
         composeRule.onNodeWithTag("email_feedback").assertDoesNotExist()
 
         composeRule.onNodeWithContentDescription("Nickname").performTextInput("a")
         composeRule.onNodeWithTag("nickname_feedback").assertDoesNotExist()
-        composeRule.onNodeWithTag("nickname_check").performClick()
+        composeRule.onNodeWithTag("nickname_check").performScrollTo().performClick()
         waitForFeedback("nickname_feedback", SignUpValidator.NICKNAME_LENGTH)
 
         composeRule.onNodeWithContentDescription("Nickname").performTextReplacement("freshname")
         composeRule.onNodeWithTag("nickname_feedback").assertDoesNotExist()
-        composeRule.onNodeWithTag("create_account").performClick()
+        composeRule.onNodeWithContentDescription("Nickname").assertIsFocused()
+        clickCreateAccount()
+        composeRule.onNodeWithContentDescription("Nickname").assertIsNotFocused()
+        composeRule.runOnIdle {
+            val state = viewModel.uiState.value
+            assertEquals("freshname", state.nickname)
+            assertEquals(NicknameCheckStatus.NotChecked, state.nicknameCheckStatus)
+            assertEquals(SignUpValidator.NICKNAME_CHECK_REQUIRED, state.nicknameError)
+        }
         waitForFeedback("nickname_feedback", SignUpValidator.NICKNAME_CHECK_REQUIRED)
 
-        composeRule.onNodeWithTag("nickname_check").performClick()
+        composeRule.onNodeWithTag("nickname_check").performScrollTo().performClick()
         waitForFeedback("nickname_feedback", SignUpViewModel.NICKNAME_AVAILABLE_MESSAGE)
-        composeRule.onNodeWithTag("create_account").performClick()
+        clickCreateAccount()
         waitForFeedback("email_feedback", SignUpValidator.EMAIL_REQUIRED)
 
         composeRule.onNodeWithContentDescription("Email").performTextInput("bad")
         composeRule.onNodeWithTag("email_feedback").assertDoesNotExist()
-        composeRule.onNodeWithTag("create_account").performClick()
+        clickCreateAccount()
         waitForFeedback("email_feedback", SignUpValidator.INVALID_EMAIL)
 
         composeRule.onNodeWithContentDescription("Email")
             .performTextReplacement("user@example.com")
         composeRule.onNodeWithTag("email_feedback").assertDoesNotExist()
-        composeRule.onNodeWithTag("create_account").performClick()
+        clickCreateAccount()
         waitForFeedback("password_feedback", SignUpValidator.PASSWORD_REQUIRED)
 
         composeRule.onNodeWithContentDescription("Password").performTextInput("short")
         composeRule.onNodeWithTag("password_feedback").assertDoesNotExist()
-        composeRule.onNodeWithTag("create_account").performClick()
+        clickCreateAccount()
         waitForFeedback("password_feedback", SignUpValidator.PASSWORD_LENGTH)
 
         composeRule.onNodeWithContentDescription("Password").performTextReplacement("password")
         composeRule.onNodeWithTag("password_feedback").assertDoesNotExist()
-        composeRule.onNodeWithTag("create_account").performClick()
+        clickCreateAccount()
         waitForFeedback("confirm_password_feedback", SignUpValidator.CONFIRM_PASSWORD_REQUIRED)
 
         composeRule.onNodeWithContentDescription("Confirm password")
             .performTextInput("different")
         composeRule.onNodeWithTag("confirm_password_feedback").assertDoesNotExist()
-        composeRule.onNodeWithTag("create_account").performClick()
+        clickCreateAccount()
         waitForFeedback("confirm_password_feedback", SignUpValidator.PASSWORDS_DO_NOT_MATCH)
 
         composeRule.onNodeWithContentDescription("Confirm password")
             .performTextReplacement("password")
         composeRule.onNodeWithTag("confirm_password_feedback").assertDoesNotExist()
-        composeRule.onNodeWithTag("create_account").performClick()
+        clickCreateAccount()
         composeRule.waitUntil(timeoutMillis = 5_000) { successCount.get() == 1 }
         assertEquals(1, successCount.get())
         assertEquals(SignUpUiState(), viewModel.uiState.value)

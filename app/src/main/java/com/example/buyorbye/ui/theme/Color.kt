@@ -11,3 +11,4 @@ val PurpleGrey40 = Color(0xFF625b71)
 val Pink40 = Color(0xFF7D5260)
 
 val BalanceCardBackground = Color(0xFFFFE5F3)
+val DangerText = Color(0xFFDC2626)

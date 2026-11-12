@@ -46,6 +46,11 @@ import com.example.buyorbye.data.feed.WishCategory
 import com.example.buyorbye.data.feed.formatUsdPrice
 import com.example.buyorbye.data.feed.votePercentages
 import com.example.buyorbye.ui.theme.Inter
+import com.example.buyorbye.ui.components.ActionMenuItem
+import com.example.buyorbye.ui.components.ActionPopupMenu
+import com.example.buyorbye.ui.components.VotedChip
+import com.example.buyorbye.ui.components.WishEngagementMeta
+import com.example.buyorbye.ui.components.voteButtonPresentation
 import coil3.compose.AsyncImage
 import java.time.Duration
 import java.time.Instant
@@ -64,10 +69,6 @@ private data class WishCardColors(
     val categoryText: Color,
     val buyBar: Color,
     val byeBar: Color,
-    val buyButton: Color,
-    val buyButtonText: Color,
-    val byeButton: Color,
-    val byeButtonText: Color,
 )
 
 @Composable
@@ -78,6 +79,15 @@ internal fun WishCard(
     onVote: (VoteChoice) -> Unit,
     modifier: Modifier = Modifier,
     onAuthorClick: (String) -> Unit = {},
+    isFollowing: Boolean = false,
+    isInterested: Boolean = false,
+    menuExpanded: Boolean = false,
+    onFollowToggle: () -> Unit = {},
+    onMenuClick: () -> Unit = {},
+    onMenuDismiss: () -> Unit = {},
+    onInterestedClick: () -> Unit = {},
+    onHideClick: () -> Unit = {},
+    onReportClick: () -> Unit = {},
 ) {
     val colors = unifiedCardColors()
     val percentages = wish.votePercentages()
@@ -99,6 +109,15 @@ internal fun WishCard(
             referenceTime = referenceTime,
             colors = colors,
             onAuthorClick = onAuthorClick,
+            isFollowing = isFollowing,
+            isInterested = isInterested,
+            menuExpanded = menuExpanded,
+            onFollowToggle = onFollowToggle,
+            onMenuClick = onMenuClick,
+            onMenuDismiss = onMenuDismiss,
+            onInterestedClick = onInterestedClick,
+            onHideClick = onHideClick,
+            onReportClick = onReportClick,
         )
         Box(
             modifier = Modifier
@@ -131,7 +150,15 @@ internal fun WishCard(
             }
         }
 
-        WishDetails(wish = wish, colors = colors)
+        WishDetails(wish = wish, referenceTime = referenceTime, colors = colors)
+
+        VoteResultBar(
+            buyVotes = wish.buyVotes,
+            byeVotes = wish.byeVotes,
+            buyPercentage = percentages.buy,
+            byePercentage = percentages.bye,
+            colors = colors,
+        )
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -149,33 +176,27 @@ internal fun WishCard(
             )
         }
 
-        VoteResultBar(
-            buyVotes = wish.buyVotes,
-            byeVotes = wish.byeVotes,
-            buyPercentage = percentages.buy,
-            byePercentage = percentages.bye,
-            colors = colors,
-        )
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val buyPresentation = voteButtonPresentation(VoteChoice.Buy, wish.localVote)
+            val byePresentation = voteButtonPresentation(VoteChoice.Bye, wish.localVote)
             VoteButton(
-                text = stringResource(R.string.vote_buy),
-                selected = wish.localVote == VoteChoice.Buy,
-                containerColor = colors.buyButton,
-                contentColor = colors.buyButtonText,
+                text = buyPresentation.label,
+                selected = buyPresentation.selected,
+                containerColor = buyPresentation.containerColor,
+                contentColor = buyPresentation.contentColor,
                 onClick = { onVote(VoteChoice.Buy) },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("vote_buy_${wish.id}"),
             )
             VoteButton(
-                text = stringResource(R.string.vote_bye),
-                selected = wish.localVote == VoteChoice.Bye,
-                containerColor = colors.byeButton,
-                contentColor = colors.byeButtonText,
+                text = byePresentation.label,
+                selected = byePresentation.selected,
+                containerColor = byePresentation.containerColor,
+                contentColor = byePresentation.contentColor,
                 onClick = { onVote(VoteChoice.Bye) },
                 modifier = Modifier
                     .weight(1f)
@@ -191,6 +212,15 @@ private fun WishCardHeader(
     referenceTime: Instant,
     colors: WishCardColors,
     onAuthorClick: (String) -> Unit,
+    isFollowing: Boolean,
+    isInterested: Boolean,
+    menuExpanded: Boolean,
+    onFollowToggle: () -> Unit,
+    onMenuClick: () -> Unit,
+    onMenuDismiss: () -> Unit,
+    onInterestedClick: () -> Unit,
+    onHideClick: () -> Unit,
+    onReportClick: () -> Unit,
 ) {
     val authorModifier = wish.authorUserId?.let { userId ->
         Modifier.clickable(role = Role.Button) { onAuthorClick(userId) }
@@ -226,48 +256,89 @@ private fun WishCardHeader(
             modifier = Modifier.weight(1f).then(authorModifier)
                 .testTag("wish_author_name_${wish.id}"),
         )
-        val noEndTime = wish.endsAt == null
-        Text(
-            text = deadlineLabel(wish.endsAt, referenceTime),
-            color = if (noEndTime) CardSecondaryText else colors.deadlineText,
-            style = TextStyle(
-                fontFamily = Inter,
-                fontWeight = FontWeight.Medium,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
-            ),
-            modifier = Modifier
-                .background(
-                    if (noEndTime) ImagePlaceholder else colors.deadlineBackground,
-                    RoundedCornerShape(10.dp),
+        if (wish.authorUserId != null && wish.authorUserId != "mock-user-me") {
+            Text(
+                text = if (isFollowing) "Following" else "Follow",
+                color = if (isFollowing) CardText else Color.White,
+                style = cardLabelStyle(),
+                modifier = Modifier
+                    .background(if (isFollowing) ImagePlaceholder else CardText, RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button, onClick = onFollowToggle)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .testTag("wish_follow_${wish.id}"),
+            )
+            Spacer(Modifier.size(8.dp))
+        }
+        Box {
+            Column(
+                modifier = Modifier.size(24.dp)
+                    .clickable(role = Role.Button, onClick = onMenuClick)
+                    .testTag("wish_menu_${wish.id}"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(Modifier.size(width = 16.dp, height = 2.dp).background(CardText))
+                Spacer(Modifier.height(4.dp))
+                Box(Modifier.size(width = 16.dp, height = 2.dp).background(CardText))
+            }
+            if (menuExpanded) {
+                ActionPopupMenu(
+                    items = listOf(
+                        ActionMenuItem("Interested", "wish_interested_${wish.id}", onInterestedClick,
+                            selected = isInterested),
+                        ActionMenuItem("Not interested", "wish_not_interested_${wish.id}", onHideClick),
+                        ActionMenuItem("Report", "wish_report_${wish.id}", onReportClick,
+                            subtitle = "Spam, scam or inappropriate", destructive = true),
+                    ),
+                    onDismiss = onMenuDismiss,
+                    popupTag = "wish_menu_popup_${wish.id}",
                 )
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-        )
+            }
+        }
     }
 }
 
 @Composable
 private fun WishDetails(
     wish: Wish,
+    referenceTime: Instant,
     colors: WishCardColors,
 ) {
-    CategoryTag(wish.category, colors)
+    Row(verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        CategoryTag(wish.category, colors)
+        if (wish.localVote != null) {
+            VotedChip(wish.localVote, modifier = Modifier.testTag("wish_voted_${wish.id}"))
+        }
+        Spacer(Modifier.weight(1f))
+        val noEndTime = wish.endsAt == null
+        Text(deadlineLabel(wish.endsAt, referenceTime),
+            color = if (noEndTime) CardSecondaryText else colors.deadlineText,
+            style = cardLabelStyle(),
+            modifier = Modifier.background(
+                if (noEndTime) ImagePlaceholder else colors.deadlineBackground,
+                RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 4.dp))
+    }
     Text(
         text = wish.title,
         color = CardText,
         style = cardTitleStyle(),
     )
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = stringResource(R.string.wish_comments, wish.commentCount),
-            color = CardSecondaryText,
-            style = cardBodyStyle(),
+        WishEngagementMeta(
+            commentCount = wish.commentCount,
+            totalVotes = wish.buyVotes + wish.byeVotes,
+            modifier = Modifier.weight(1f).testTag("wish_engagement_meta_${wish.id}"),
+            commentsTag = "wish_comment_count_${wish.id}",
+            separatorTag = "wish_meta_separator_${wish.id}",
+            votesTag = "wish_total_votes_${wish.id}",
         )
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.size(8.dp))
         Text(
             text = formatUsdPrice(wish.priceMinorUnits),
             color = CardText,
             style = cardPriceStyle(),
+            maxLines = 1,
         )
     }
 }
@@ -371,10 +442,6 @@ private fun unifiedCardColors() = WishCardColors(
     categoryText = Color(0xFF4338CA),
     buyBar = VoteBuyPink,
     byeBar = VoteByeBlack,
-    buyButton = VoteBuyPink,
-    buyButtonText = Color.White,
-    byeButton = VoteByeBlack,
-    byeButtonText = Color.White,
 )
 
 @Composable
@@ -431,13 +498,6 @@ private fun cardPriceStyle() = TextStyle(
     fontWeight = FontWeight.Bold,
     fontSize = 15.sp,
     lineHeight = 19.sp,
-)
-
-private fun cardBodyStyle() = TextStyle(
-    fontFamily = Inter,
-    fontWeight = FontWeight.Medium,
-    fontSize = 12.sp,
-    lineHeight = 15.sp,
 )
 
 private fun cardLabelStyle() = TextStyle(

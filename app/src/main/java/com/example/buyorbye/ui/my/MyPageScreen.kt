@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.sp
 import com.example.buyorbye.ui.theme.BuyOrByeTheme
 import com.example.buyorbye.ui.theme.BalanceCardBackground
 import com.example.buyorbye.ui.theme.Inter
+import com.example.buyorbye.ui.components.ActionMenuItem
+import com.example.buyorbye.ui.components.ActionPopupMenu
 
 private val Primary = Color(0xFF111827)
 private val Secondary = Color(0xFF6B7280)
@@ -69,8 +71,11 @@ fun MyPageScreen(
     onPointsClick: (() -> Unit)? = null,
     onReviewClick: ((String) -> Unit)? = null,
     onLogoutClick: (() -> Unit)? = null,
+    onMyCommentsClick: (() -> Unit)? = null,
+    onNotInterestedClick: (() -> Unit)? = null,
 ) {
-    MyPageContent(data, modifier, MyPageTab.Wishes, showBottomNavigation, onPointsClick, onReviewClick, onLogoutClick)
+    MyPageContent(data, modifier, MyPageTab.Wishes, showBottomNavigation, onPointsClick, onReviewClick,
+        onLogoutClick, onMyCommentsClick, onNotInterestedClick)
 }
 
 @Composable
@@ -82,6 +87,8 @@ private fun MyPageContent(
     onPointsClick: (() -> Unit)?,
     onReviewClick: ((String) -> Unit)?,
     onLogoutClick: (() -> Unit)?,
+    onMyCommentsClick: (() -> Unit)?,
+    onNotInterestedClick: (() -> Unit)?,
 ) {
     var selectedTabName by rememberSaveable { mutableStateOf(initialTab.name) }
     val selectedTab = MyPageTab.valueOf(selectedTabName)
@@ -91,7 +98,7 @@ private fun MyPageContent(
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .testTag("my_page_screen"),
     ) {
-        MyAppBar(onLogoutClick)
+        MyAppBar(onLogoutClick, onMyCommentsClick, onNotInterestedClick)
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp).testTag("my_page_content"),
@@ -123,16 +130,49 @@ private fun MyPageContent(
 }
 
 @Composable
-private fun MyAppBar(onLogoutClick: (() -> Unit)?) {
+private fun MyAppBar(
+    onLogoutClick: (() -> Unit)?,
+    onMyCommentsClick: (() -> Unit)?,
+    onNotInterestedClick: (() -> Unit)?,
+) {
+    var menuExpanded by rememberSaveable { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("My", color = Primary, style = myStyle(18, FontWeight.Bold))
         Spacer(Modifier.weight(1f))
-        Text("Log out", color = Muted, style = myStyle(13, FontWeight.Normal),
-            modifier = Modifier.then(onLogoutClick?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier)
-                .testTag("my_logout"))
+        Box {
+            Column(
+                modifier = Modifier.size(28.dp).clickable(role = Role.Button) {
+                    menuExpanded = !menuExpanded
+                }.testTag("my_menu_button"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                repeat(2) { index ->
+                    Box(Modifier.size(width = 17.dp, height = 2.dp).background(Primary))
+                    if (index == 0) Spacer(Modifier.height(4.dp))
+                }
+            }
+            if (menuExpanded) {
+                ActionPopupMenu(
+                    items = listOf(
+                        ActionMenuItem("My comments", "my_menu_comments", {
+                            menuExpanded = false; onMyCommentsClick?.invoke()
+                        }, subtitle = "Comments you've written", enabled = onMyCommentsClick != null),
+                        ActionMenuItem("Not interested", "my_menu_not_interested", {
+                            menuExpanded = false; onNotInterestedClick?.invoke()
+                        }, subtitle = "Wishes you hid from your feed", enabled = onNotInterestedClick != null),
+                        ActionMenuItem("Log out", "my_logout", {
+                            menuExpanded = false; onLogoutClick?.invoke()
+                        }, destructive = true, enabled = onLogoutClick != null),
+                    ),
+                    onDismiss = { menuExpanded = false },
+                    popupTag = "my_menu_popup",
+                )
+            }
+        }
     }
 }
 
@@ -353,6 +393,7 @@ private fun MyPageWishesPreview() {
 private fun MyPageVotesPreview() {
     BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
         MyPageContent(MyPageMockData.sample, Modifier, initialTab = MyPageTab.Votes,
-            showBottomNavigation = true, onPointsClick = null, onReviewClick = null, onLogoutClick = null)
+            showBottomNavigation = true, onPointsClick = null, onReviewClick = null,
+            onLogoutClick = null, onMyCommentsClick = null, onNotInterestedClick = null)
     }
 }

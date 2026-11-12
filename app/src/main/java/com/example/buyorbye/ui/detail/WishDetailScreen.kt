@@ -66,8 +66,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -87,9 +87,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.example.buyorbye.R
 import com.example.buyorbye.data.feed.DeletedCommentSnapshot
@@ -100,6 +104,9 @@ import com.example.buyorbye.data.feed.WishCategory
 import com.example.buyorbye.data.feed.WishComment
 import com.example.buyorbye.data.feed.formatUsdPrice
 import com.example.buyorbye.data.feed.votePercentages
+import com.example.buyorbye.ui.components.VotedChip
+import com.example.buyorbye.ui.components.WishEngagementMeta
+import com.example.buyorbye.ui.components.voteButtonPresentation
 import com.example.buyorbye.ui.theme.Inter
 import coil3.compose.AsyncImage
 import java.time.Duration
@@ -509,16 +516,28 @@ private fun WishInformation(wish: Wish) {
                 lineHeight = 25.sp,
             ),
         )
-        Text(
-            text = formatUsdPrice(wish.priceMinorUnits),
-            color = OwnerText,
-            style = TextStyle(
-                fontFamily = Inter,
-                fontWeight = FontWeight.Medium,
-                fontSize = 14.sp,
-                lineHeight = 18.sp,
-            ),
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = formatUsdPrice(wish.priceMinorUnits),
+                color = OwnerText,
+                style = TextStyle(
+                    fontFamily = Inter,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
+                ),
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(12.dp))
+            WishEngagementMeta(
+                commentCount = wish.commentCount,
+                totalVotes = wish.buyVotes + wish.byeVotes,
+                modifier = Modifier.weight(1f).testTag("detail_engagement_meta"),
+                commentsTag = "detail_comment_count",
+                separatorTag = "detail_meta_separator",
+                votesTag = "detail_total_votes",
+            )
+        }
     }
 }
 
@@ -575,6 +594,9 @@ private fun DeadlineBanner(endsAt: Instant?, referenceTime: Instant) {
 private fun VoteResultSection(wish: Wish) {
     val percentages = wish.votePercentages()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        wish.localVote?.let { vote ->
+            VotedChip(vote, modifier = Modifier.testTag("detail_voted"))
+        }
         Row(Modifier.fillMaxWidth()) {
             VoteResultLabel(
                 title = stringResource(R.string.wish_buy_percentage, percentages.buy),
@@ -678,23 +700,27 @@ private fun VoteActionButtons(
     selectedVote: VoteChoice?,
     onVote: (VoteChoice) -> Unit,
 ) {
+    val buyPresentation = voteButtonPresentation(VoteChoice.Buy, selectedVote)
+    val byePresentation = voteButtonPresentation(VoteChoice.Bye, selectedVote)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         DetailVoteButton(
-            text = stringResource(R.string.vote_buy),
-            containerColor = BuyPink,
-            selected = selectedVote == VoteChoice.Buy,
+            text = buyPresentation.label,
+            containerColor = buyPresentation.containerColor,
+            contentColor = buyPresentation.contentColor,
+            selected = buyPresentation.selected,
             onClick = { onVote(VoteChoice.Buy) },
             modifier = Modifier
                 .weight(1f)
                 .testTag("detail_vote_buy"),
         )
         DetailVoteButton(
-            text = stringResource(R.string.vote_bye),
-            containerColor = ByeBlack,
-            selected = selectedVote == VoteChoice.Bye,
+            text = byePresentation.label,
+            containerColor = byePresentation.containerColor,
+            contentColor = byePresentation.contentColor,
+            selected = byePresentation.selected,
             onClick = { onVote(VoteChoice.Bye) },
             modifier = Modifier
                 .weight(1f)
@@ -707,6 +733,7 @@ private fun VoteActionButtons(
 private fun DetailVoteButton(
     text: String,
     containerColor: Color,
+    contentColor: Color,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -719,7 +746,7 @@ private fun DetailVoteButton(
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
-            contentColor = Color.White,
+            contentColor = contentColor,
         ),
         contentPadding = PaddingValues(horizontal = 8.dp),
         elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
@@ -773,7 +800,17 @@ private fun CommentItem(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    var menuExpanded by remember(comment.id) { mutableStateOf(false) }
+    var menuExpanded by rememberSaveable(comment.id) { mutableStateOf(false) }
+    var menuRequested by rememberSaveable(comment.id) { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(menuRequested, imeBottom) {
+        if (menuRequested && imeBottom == 0) {
+            menuExpanded = true
+            menuRequested = false
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -816,7 +853,11 @@ private fun CommentItem(
         if (comment.isOwnedByCurrentUser) {
             Box {
                 IconButton(
-                    onClick = { menuExpanded = true },
+                    onClick = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        menuRequested = true
+                    },
                     modifier = Modifier
                         .size(40.dp)
                         .testTag("comment_menu_${comment.id}"),
@@ -858,10 +899,29 @@ private fun CompactCommentMenu(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val verticalOffset = with(LocalDensity.current) { 40.dp.roundToPx() }
+    val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+    val positionProvider = remember(imeBottom) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val x = (anchorBounds.right - popupContentSize.width)
+                    .coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
+                val visibleBottom = (windowSize.height - imeBottom).coerceAtLeast(0)
+                val y = if (anchorBounds.bottom + popupContentSize.height <= visibleBottom) {
+                    anchorBounds.bottom
+                } else {
+                    (anchorBounds.top - popupContentSize.height).coerceAtLeast(0)
+                }
+                return IntOffset(x, y)
+            }
+        }
+    }
     Popup(
-        alignment = Alignment.TopEnd,
-        offset = IntOffset(x = 0, y = verticalOffset),
+        popupPositionProvider = positionProvider,
         onDismissRequest = onDismiss,
         properties = PopupProperties(
             focusable = true,

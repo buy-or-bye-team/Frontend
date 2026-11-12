@@ -67,13 +67,123 @@ class MainNavigationTest {
     @Test
     fun homeFeedScrollPositionSurvivesTabSwitch() {
         showMain()
-        composeRule.onNodeWithTag("wish_feed").performScrollToIndex(1)
         val wishTag = "wish_card_${MockFeedRepository.MECHANICAL_KEYBOARD_ID}"
+        composeRule.onNodeWithTag("wish_feed").performScrollToIndex(4)
         val before = composeRule.onNodeWithTag(wishTag).fetchSemanticsNode().boundsInRoot.top
         tab("Friends")
         tab("Home")
         val after = composeRule.onNodeWithTag(wishTag).fetchSemanticsNode().boundsInRoot.top
         assertEquals(before, after, 1f)
+    }
+
+    @Test
+    fun hiddenWishCanBeRestoredFromMyMenuAndHomeFollowSharesFriendsState() {
+        showMain()
+        val id = MockFeedRepository.AIRPODS_ID
+        composeRule.onNodeWithTag("wish_follow_$id").performClick()
+        composeRule.onNodeWithTag("wish_menu_$id").performClick()
+        composeRule.onNodeWithTag("wish_not_interested_$id").performClick()
+        composeRule.onNodeWithTag("wish_card_$id").assertDoesNotExist()
+        tab("Friends")
+        composeRule.onNodeWithTag("friends_tab_Followers").performClick()
+        composeRule.onNodeWithTag("friend_follow_mina").assertIsDisplayed()
+        tab("My")
+        composeRule.onNodeWithTag("my_menu_button").performClick()
+        composeRule.onNodeWithTag("my_menu_not_interested").performClick()
+        composeRule.onNodeWithTag("not_interested_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("main_bottom_navigation").assertDoesNotExist()
+        composeRule.onNodeWithTag("hidden_wish_$id").assertIsDisplayed()
+        composeRule.onNodeWithTag("restore_wish_$id").performClick()
+        composeRule.onNodeWithTag("not_interested_empty").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_subscreen_back").performClick()
+        tab("Home")
+        composeRule.onNodeWithTag("wish_card_$id").assertIsDisplayed()
+    }
+
+    @Test
+    fun myCommentsUsesDetailCommentStateAndReturnsToTheCorrectWish() {
+        showMain()
+        val id = MockFeedRepository.AIRPODS_ID
+        composeRule.onNodeWithTag("wish_card_$id").performClick()
+        composeRule.onNodeWithTag("detail_comment_input").performTextInput("My 5B comment")
+        composeRule.onNodeWithTag("detail_send_comment").performClick()
+        composeRule.onNodeWithTag("detail_back").performClick()
+        tab("My")
+        composeRule.onNodeWithTag("my_menu_button").performClick()
+        composeRule.onNodeWithTag("my_menu_comments").performClick()
+        composeRule.onNodeWithTag("my_comments_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("main_bottom_navigation").assertDoesNotExist()
+        composeRule.onNodeWithText("My 5B comment").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Wish details").assertIsDisplayed()
+        composeRule.onNodeWithText("AirPods Pro (2nd gen)").assertIsDisplayed()
+    }
+
+    @Test
+    fun myCommentsEmptyStateAndBackKeepTheMyTab() {
+        showMain()
+        tab("My")
+        composeRule.onNodeWithTag("my_menu_button").performClick()
+        composeRule.onNodeWithTag("my_menu_comments").performClick()
+        composeRule.onNodeWithTag("my_comments_empty").assertIsDisplayed()
+        composeRule.onNodeWithTag("main_bottom_navigation").assertDoesNotExist()
+        composeRule.onNodeWithTag("my_subscreen_back").performClick()
+        composeRule.onNodeWithTag("my_page_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("main_bottom_My").assertIsSelected()
+    }
+
+    @Test
+    fun interestedSelectionSurvivesTabSwitchAndReportShowsMockSnackbar() {
+        showMain()
+        val id = MockFeedRepository.AIRPODS_ID
+        composeRule.onNodeWithTag("wish_menu_$id").performClick()
+        composeRule.onNodeWithTag("wish_interested_$id").performClick()
+        tab("Friends")
+        tab("Home")
+        composeRule.onNodeWithTag("wish_menu_$id").performClick()
+        composeRule.onNodeWithTag("wish_interested_$id").assertIsSelected()
+        composeRule.onNodeWithTag("wish_report_$id").performClick()
+        composeRule.onNodeWithTag("report_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("report_confirm").performClick()
+        composeRule.onNodeWithText("Mock report submitted.").assertIsDisplayed()
+    }
+
+    @Test
+    fun homeBuyVoteAppearsInDetailAndBackKeepsTheHomeResult() {
+        showMain()
+        val id = MockFeedRepository.AIRPODS_ID
+        composeRule.onNodeWithTag("vote_buy_$id").performClick()
+        composeRule.onNodeWithTag("wish_card_$id").performClick()
+        composeRule.onNodeWithTag("detail_voted", useUnmergedTree = true)
+            .performScrollTo().assertTextEquals("✓ Voted: Buy")
+        composeRule.onNodeWithTag("detail_body").performScrollToIndex(2)
+        composeRule.onNodeWithTag("detail_total_votes", useUnmergedTree = true)
+            .assertTextEquals("101 votes")
+        composeRule.onNodeWithTag("detail_vote_buy").performScrollTo().assertIsSelected()
+        composeRule.onNodeWithTag("detail_vote_buy").assertTextEquals("✓ Buy (your vote)")
+        composeRule.onNodeWithTag("detail_back").performClick()
+        composeRule.onNodeWithTag("wish_voted_$id", useUnmergedTree = true)
+            .performScrollTo().assertTextEquals("✓ Voted: Buy")
+        composeRule.onNodeWithTag("main_bottom_navigation").assertIsDisplayed()
+    }
+
+    @Test
+    fun homeByeAndDetailVoteSwitchStaySyncedAfterBack() {
+        showMain()
+        val id = MockFeedRepository.AIRPODS_ID
+        composeRule.onNodeWithTag("vote_bye_$id").performClick()
+        composeRule.onNodeWithTag("wish_card_$id").performClick()
+        composeRule.onNodeWithTag("detail_voted", useUnmergedTree = true)
+            .performScrollTo().assertTextEquals("✓ Voted: Bye")
+        composeRule.onNodeWithTag("detail_vote_bye").performScrollTo().assertIsSelected()
+        composeRule.onNodeWithTag("detail_vote_buy").performClick().assertIsSelected()
+        composeRule.onNodeWithTag("detail_voted", useUnmergedTree = true)
+            .performScrollTo().assertTextEquals("✓ Voted: Buy")
+        composeRule.onNodeWithTag("detail_back").performClick()
+        composeRule.onNodeWithTag("wish_voted_$id", useUnmergedTree = true)
+            .performScrollTo().assertTextEquals("✓ Voted: Buy")
+        composeRule.onNodeWithTag("wish_total_votes_$id", useUnmergedTree = true)
+            .assertTextEquals("101 votes")
+        composeRule.onNodeWithTag("main_bottom_navigation").assertIsDisplayed()
     }
 
     @Test
