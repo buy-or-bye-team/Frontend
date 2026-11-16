@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -73,11 +74,14 @@ fun MyPageScreen(
     onWishClick: ((String) -> Unit)? = null,
     onLogoutClick: (() -> Unit)? = null,
     onMyCommentsClick: (() -> Unit)? = null,
-    onInterestedClick: (() -> Unit)? = null,
+    onLikedClick: (() -> Unit)? = null,
     onNotInterestedClick: (() -> Unit)? = null,
+    onFollowersClick: (() -> Unit)? = null,
+    onFollowingClick: (() -> Unit)? = null,
 ) {
     MyPageContent(data, modifier, MyPageTab.Wishes, showBottomNavigation, onPointsClick, onReviewClick,
-        onWishClick, onLogoutClick, onMyCommentsClick, onInterestedClick, onNotInterestedClick)
+        onWishClick, onLogoutClick, onMyCommentsClick, onLikedClick, onNotInterestedClick,
+        onFollowersClick, onFollowingClick)
 }
 
 @Composable
@@ -91,8 +95,10 @@ private fun MyPageContent(
     onWishClick: ((String) -> Unit)?,
     onLogoutClick: (() -> Unit)?,
     onMyCommentsClick: (() -> Unit)?,
-    onInterestedClick: (() -> Unit)?,
+    onLikedClick: (() -> Unit)?,
     onNotInterestedClick: (() -> Unit)?,
+    onFollowersClick: (() -> Unit)? = null,
+    onFollowingClick: (() -> Unit)? = null,
 ) {
     var selectedTabName by rememberSaveable { mutableStateOf(initialTab.name) }
     val selectedTab = MyPageTab.valueOf(selectedTabName)
@@ -102,7 +108,7 @@ private fun MyPageContent(
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .testTag("my_page_screen"),
     ) {
-        MyAppBar(onLogoutClick, onMyCommentsClick, onInterestedClick, onNotInterestedClick)
+        MyAppBar(onLogoutClick, onMyCommentsClick, onLikedClick, onNotInterestedClick)
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp).testTag("my_page_content"),
@@ -110,7 +116,7 @@ private fun MyPageContent(
             Spacer(Modifier.height(8.dp))
             MyProfile(data.profile)
             Spacer(Modifier.height(12.dp))
-            MyStats(data)
+            MyStats(data, onFollowersClick, onFollowingClick)
             Spacer(Modifier.height(12.dp))
             MyPointShortcut(data.balance, onPointsClick)
             Spacer(Modifier.height(12.dp))
@@ -140,7 +146,7 @@ private fun MyPageContent(
 private fun MyAppBar(
     onLogoutClick: (() -> Unit)?,
     onMyCommentsClick: (() -> Unit)?,
-    onInterestedClick: (() -> Unit)?,
+    onLikedClick: (() -> Unit)?,
     onNotInterestedClick: (() -> Unit)?,
 ) {
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
@@ -169,9 +175,9 @@ private fun MyAppBar(
                         ActionMenuItem("My comments", "my_menu_comments", {
                             menuExpanded = false; onMyCommentsClick?.invoke()
                         }, subtitle = "Comments you've written", enabled = onMyCommentsClick != null),
-                        ActionMenuItem("Interested", "my_menu_interested", {
-                            menuExpanded = false; onInterestedClick?.invoke()
-                        }, subtitle = "Wishes you marked as interesting", enabled = onInterestedClick != null),
+                        ActionMenuItem("Liked", "my_menu_liked", {
+                            menuExpanded = false; onLikedClick?.invoke()
+                        }, subtitle = "Wishes you hearted", enabled = onLikedClick != null),
                         ActionMenuItem("Not interested", "my_menu_not_interested", {
                             menuExpanded = false; onNotInterestedClick?.invoke()
                         }, subtitle = "Wishes you hid from your feed", enabled = onNotInterestedClick != null),
@@ -215,24 +221,31 @@ private fun MyProfile(profile: MyPageProfile) {
 }
 
 @Composable
-private fun MyStats(data: MyPageUiData) {
+private fun MyStats(
+    data: MyPageUiData,
+    onFollowersClick: (() -> Unit)?,
+    onFollowingClick: (() -> Unit)?,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().background(StatsBackground, RoundedCornerShape(12.dp))
-            .padding(vertical = 12.dp).testTag("my_stats"),
+            .height(64.dp).testTag("my_stats"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MyStat(data.wishesCount, "Wishes", Modifier.weight(1f), "my_stat_wishes")
-        MyStat(data.followersCount, "Followers", Modifier.weight(1f), "my_stat_followers")
-        MyStat(data.followingCount, "Following", Modifier.weight(1f), "my_stat_following")
+        MyStat(data.followersCount, "Followers", Modifier.weight(1f), "my_stat_followers", onFollowersClick)
+        MyStat(data.followingCount, "Following", Modifier.weight(1f), "my_stat_following", onFollowingClick)
     }
 }
 
 @Composable
-private fun MyStat(count: Int, label: String, modifier: Modifier, tag: String) {
+private fun MyStat(count: Int, label: String, modifier: Modifier, tag: String,
+    onClick: (() -> Unit)? = null) {
     Column(
-        modifier = modifier.testTag(tag),
+        modifier = modifier.fillMaxHeight()
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .testTag(tag),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         Text(count.toString(), color = Primary, style = myStyle(16, FontWeight.Bold))
         Text(label, color = Secondary, style = myStyle(11, FontWeight.Normal))
@@ -408,7 +421,7 @@ private fun MyPageVotesPreview() {
         MyPageContent(MyPageMockData.sample, Modifier, initialTab = MyPageTab.Votes,
             showBottomNavigation = true, onPointsClick = null, onReviewClick = null,
             onWishClick = null,
-            onLogoutClick = null, onMyCommentsClick = null, onInterestedClick = null,
+            onLogoutClick = null, onMyCommentsClick = null, onLikedClick = null,
             onNotInterestedClick = null)
     }
 }

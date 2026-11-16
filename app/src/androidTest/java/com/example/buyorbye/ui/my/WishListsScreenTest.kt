@@ -24,28 +24,28 @@ class WishListsScreenTest {
     }
 
     @Test
-    fun interestedRowsKeepTextAndButtonSeparateAndScrollOnSmallScreen() {
+    fun likedRowsKeepTextAndButtonSeparateAndScrollOnSmallScreen() {
         rule.setContent {
             BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
                 Box(Modifier.height(320.dp)) {
-                    InterestedScreen(wishes, repository.referenceTime, onBack = {}, onWishClick = {})
+                    LikedScreen(wishes, repository.referenceTime, onBack = {}, onWishClick = {})
                 }
             }
         }
         val id = wishes.first().id
-        rule.onNodeWithTag("interested_count").assertTextEquals("4 wishes you marked as interesting")
+        rule.onNodeWithTag("liked_count").assertTextEquals("4 wishes you hearted")
         val title = rule.onNodeWithTag("wish_list_title_$id", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
         val meta = rule.onNodeWithTag("wish_list_meta_$id", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
         val deadline = rule.onNodeWithTag("wish_list_deadline_$id", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
-        val action = rule.onNodeWithTag("interested_vote_$id").fetchSemanticsNode().boundsInRoot
+        val action = rule.onNodeWithTag("liked_vote_$id").fetchSemanticsNode().boundsInRoot
         assertTrue(title.bottom < meta.top)
         assertTrue(meta.bottom < deadline.top)
         assertTrue(title.right <= action.left)
-        rule.onNodeWithTag("interested_list").performScrollToIndex(wishes.lastIndex)
-        rule.onNodeWithTag("interested_wish_${wishes.last().id}").assertIsDisplayed()
+        rule.onNodeWithTag("liked_list").performScrollToIndex(wishes.lastIndex)
+        rule.onNodeWithTag("liked_wish_${wishes.last().id}").assertIsDisplayed()
     }
 
     @Test

@@ -105,6 +105,7 @@ import com.example.buyorbye.data.feed.WishComment
 import com.example.buyorbye.data.feed.formatUsdPrice
 import com.example.buyorbye.data.feed.votePercentages
 import com.example.buyorbye.ui.components.VotedChip
+import com.example.buyorbye.ui.components.WishLikeButton
 import com.example.buyorbye.ui.components.WishEngagementMeta
 import com.example.buyorbye.ui.components.voteButtonPresentation
 import com.example.buyorbye.ui.theme.Inter
@@ -149,6 +150,9 @@ fun WishDetailRoute(
     onEditComment: (String, String) -> Boolean = { _, _ -> false },
     onDeleteComment: (String) -> DeletedCommentSnapshot? = { null },
     onUndoDeleteComment: (DeletedCommentSnapshot) -> Boolean = { false },
+    isLiked: Boolean = false,
+    likeCount: Int = 0,
+    onLikeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var commentDraft by rememberSaveable(uiState.wish.id) { mutableStateOf("") }
@@ -237,6 +241,9 @@ fun WishDetailRoute(
         onUndoDeleteComment = onUndoDeleteComment,
         onBack = onBack,
         onVote = onVote,
+        isLiked = isLiked,
+        likeCount = likeCount,
+        onLikeClick = onLikeClick,
         listState = listState,
         modifier = modifier,
     )
@@ -257,6 +264,9 @@ fun WishDetailScreen(
     onCancelEditingComment: () -> Unit = {},
     onDeleteComment: (String) -> DeletedCommentSnapshot? = { null },
     onUndoDeleteComment: (DeletedCommentSnapshot) -> Boolean = { false },
+    isLiked: Boolean = false,
+    likeCount: Int = 0,
+    onLikeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
 ) {
@@ -301,6 +311,9 @@ fun WishDetailScreen(
             WishDetailBody(
                 uiState = uiState,
                 onVote = onVote,
+                isLiked = isLiked,
+                likeCount = likeCount,
+                onLikeClick = onLikeClick,
                 onEditComment = onStartEditingComment,
                 onDeleteComment = delete@{ comment ->
                     val deleted = onDeleteComment(comment.id) ?: return@delete
@@ -367,6 +380,9 @@ private fun WishDetailAppBar(onBack: () -> Unit) {
 private fun WishDetailBody(
     uiState: WishDetailUiState,
     onVote: (VoteChoice) -> Unit,
+    isLiked: Boolean,
+    likeCount: Int,
+    onLikeClick: () -> Unit,
     onEditComment: (WishComment) -> Unit,
     onDeleteComment: (WishComment) -> Unit,
     listState: LazyListState,
@@ -381,7 +397,7 @@ private fun WishDetailBody(
         contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item(key = "product") { ProductImage(wish) }
+        item(key = "product") { ProductImage(wish, isLiked, likeCount, onLikeClick) }
         item(key = "owner") { OwnerAndCategoryRow(wish = wish) }
         item(key = "wish_info") { WishInformation(wish = wish) }
         item(key = "deadline") {
@@ -420,7 +436,7 @@ private fun WishDetailBody(
 }
 
 @Composable
-private fun ProductImage(wish: Wish) {
+private fun ProductImage(wish: Wish, isLiked: Boolean, likeCount: Int, onLikeClick: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -450,6 +466,14 @@ private fun ProductImage(wish: Wish) {
                 modifier = Modifier.fillMaxSize(),
             )
         }
+        WishLikeButton(
+            wishTitle = wish.title,
+            liked = isLiked,
+            count = likeCount,
+            onClick = onLikeClick,
+            tag = "detail_like_${wish.id}",
+            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+        )
     }
 }
 

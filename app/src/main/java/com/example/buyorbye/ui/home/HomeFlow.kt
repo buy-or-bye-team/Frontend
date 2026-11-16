@@ -81,6 +81,9 @@ fun HomeFlow(
             },
             onDeleteComment = { commentId -> viewModel.onCommentDelete(wishId, commentId) },
             onUndoDeleteComment = viewModel::onCommentUndoDelete,
+            isLiked = wishId in wishInteractions.likedIds,
+            likeCount = wishInteractions.likeCount(wishId),
+            onLikeClick = { wishInteractions.toggleLiked(wishId) },
             modifier = modifier,
         )
     } else {

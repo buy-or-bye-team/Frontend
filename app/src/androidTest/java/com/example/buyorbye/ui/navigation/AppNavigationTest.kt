@@ -44,8 +44,7 @@ class AppNavigationTest {
         composeRule.onNodeWithTag("main_bottom_Friends").performClick()
         composeRule.onNodeWithTag("friend_follow_mina").performClick()
         composeRule.onNodeWithTag("main_bottom_My").performClick()
-        composeRule.onNodeWithTag("my_stat_following").onChildren().onFirst()
-            .assertTextEquals("2")
+        composeRule.onNodeWithTag("my_stat_following").assertTextEquals("2", "Following")
         composeRule.onNodeWithTag("my_tab_Votes").performClick()
         composeRule.onNodeWithTag("my_menu_button").performClick()
         composeRule.onNodeWithTag("my_logout").performClick()
@@ -61,8 +60,7 @@ class AppNavigationTest {
         composeRule.onNodeWithTag("main_bottom_Home").assertIsDisplayed()
         composeRule.onNodeWithTag("main_bottom_My").performClick()
         composeRule.onNodeWithTag("my_tab_Wishes").assertIsDisplayed()
-        composeRule.onNodeWithTag("my_stat_following").onChildren().onFirst()
-            .assertTextEquals("3")
+        composeRule.onNodeWithTag("my_stat_following").assertTextEquals("3", "Following")
     }
 
     @Test
