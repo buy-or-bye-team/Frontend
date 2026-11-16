@@ -6,7 +6,7 @@ import androidx.compose.runtime.setValue
 
 /** Mock interactions owned by one signed-in Main session. Wishes remain in the feed repository. */
 class WishInteractionState {
-    var interestedIds by mutableStateOf<Set<String>>(emptySet())
+    var likedIds by mutableStateOf<Set<String>>(emptySet())
         private set
 
     var hiddenIds by mutableStateOf<Set<String>>(emptySet())
@@ -15,17 +15,20 @@ class WishInteractionState {
     var reportedIds by mutableStateOf<Set<String>>(emptySet())
         private set
 
-    fun toggleInterested(wishId: String) {
-        if (wishId in interestedIds) {
-            interestedIds = interestedIds - wishId
+    fun toggleLiked(wishId: String) {
+        if (wishId in likedIds) {
+            likedIds = likedIds - wishId
         } else {
             hiddenIds = hiddenIds - wishId
-            interestedIds = interestedIds + wishId
+            likedIds = likedIds + wishId
         }
     }
 
+    /** Mock Wishes have no server like count; this session contributes either zero or one. */
+    fun likeCount(wishId: String): Int = if (wishId in likedIds) 1 else 0
+
     fun hide(wishId: String) {
-        interestedIds = interestedIds - wishId
+        likedIds = likedIds - wishId
         hiddenIds = hiddenIds + wishId
     }
 
@@ -34,7 +37,7 @@ class WishInteractionState {
     }
 
     fun clear() {
-        interestedIds = emptySet()
+        likedIds = emptySet()
         hiddenIds = emptySet()
         reportedIds = emptySet()
     }

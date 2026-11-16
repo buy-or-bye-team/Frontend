@@ -23,29 +23,29 @@ import com.example.buyorbye.data.feed.Wish
 import java.time.Instant
 
 @Composable
-fun InterestedScreen(
+fun LikedScreen(
     wishes: List<Wish>,
     referenceTime: Instant,
     onBack: () -> Unit,
     onWishClick: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(Color.White)
-        .windowInsetsPadding(WindowInsets.safeDrawing).testTag("interested_screen")) {
-        MySubscreenTopBar("Interested", onBack)
-        Text("${wishes.size} wishes you marked as interesting", color = listSecondary,
+        .windowInsetsPadding(WindowInsets.safeDrawing).testTag("liked_screen")) {
+        MySubscreenTopBar("Liked", onBack)
+        Text("${wishes.size} wishes you hearted", color = listSecondary,
             style = listText(12), modifier = Modifier.fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp).testTag("interested_count"))
+                .padding(horizontal = 16.dp, vertical = 8.dp).testTag("liked_count"))
         if (wishes.isEmpty()) {
-            Box(Modifier.fillMaxSize().testTag("interested_empty"), contentAlignment = Alignment.Center) {
-                Text("No interested wishes yet.", color = listSecondary, style = listText(14))
+            Box(Modifier.fillMaxSize().testTag("liked_empty"), contentAlignment = Alignment.Center) {
+                Text("No liked wishes yet.", color = listSecondary, style = listText(14))
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize().testTag("interested_list"),
+            LazyColumn(Modifier.fillMaxSize().testTag("liked_list"),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
                 items(wishes, key = { it.id }) { wish ->
                     WishListRow(wish, referenceTime, if (wish.localVote == null) "Vote" else "✓ Voted",
                         onAction = { onWishClick(wish.id) }, onWishClick = { onWishClick(wish.id) },
-                        rowTag = "interested_wish_${wish.id}", actionTag = "interested_vote_${wish.id}")
+                        rowTag = "liked_wish_${wish.id}", actionTag = "liked_vote_${wish.id}")
                 }
             }
         }

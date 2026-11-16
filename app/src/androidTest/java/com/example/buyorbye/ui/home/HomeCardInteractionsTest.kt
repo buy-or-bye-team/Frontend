@@ -1,15 +1,20 @@
 package com.example.buyorbye.ui.home
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.espresso.Espresso.pressBack
@@ -32,7 +37,7 @@ class HomeCardInteractionsTest {
     private val clock = Clock.fixed(Instant.parse("2026-11-07T00:00:00Z"), ZoneOffset.UTC)
 
     @Test
-    fun interestedToggleAndHideRestoreUseSharedWishIdWithoutOpeningDetail() {
+    fun likedToggleAndHideRestoreUseSharedWishIdWithoutOpeningDetail() {
         val interactions = WishInteractionState()
         val follow = FollowState(emptySet())
         var detailClicks = 0
@@ -43,15 +48,26 @@ class HomeCardInteractionsTest {
                     followState = follow, wishInteractions = interactions)
             }
         }
-        rule.onNodeWithTag("wish_menu_$id").performClick()
-        rule.onNodeWithTag("wish_interested_$id").performClick()
+        rule.onNodeWithTag("wish_like_$id").assertIsDisplayed()
+            .assertContentDescriptionEquals("Like AirPods Pro (2nd gen), 0 likes")
+        val likeBounds = rule.onNodeWithTag("wish_like_$id").getUnclippedBoundsInRoot()
+        assertTrue(likeBounds.right - likeBounds.left >= 48.dp)
+        assertTrue(likeBounds.bottom - likeBounds.top >= 48.dp)
+        rule.onNodeWithTag("wish_like_${id}_icon_outline", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("wish_like_${id}_count", useUnmergedTree = true).assertTextEquals("0")
+        rule.onNodeWithTag("wish_like_$id").performClick()
+        rule.onNodeWithTag("wish_like_$id").assertIsSelected()
+            .assertContentDescriptionEquals("Unlike AirPods Pro (2nd gen), 1 like")
+        rule.onNodeWithTag("wish_like_${id}_icon_filled", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("wish_like_${id}_count", useUnmergedTree = true).assertTextEquals("1")
         rule.runOnIdle {
-            assertEquals(setOf(id), interactions.interestedIds)
+            assertEquals(setOf(id), interactions.likedIds)
             assertEquals(0, detailClicks)
         }
-        rule.onNodeWithTag("wish_menu_$id").performClick()
-        rule.onNodeWithTag("wish_interested_$id").assertIsSelected().performClick()
-        rule.runOnIdle { assertTrue(interactions.interestedIds.isEmpty()) }
+        rule.onNodeWithTag("wish_like_$id").assertIsSelected().performClick()
+        rule.onNodeWithTag("wish_like_$id")
+            .assertContentDescriptionEquals("Like AirPods Pro (2nd gen), 0 likes")
+        rule.runOnIdle { assertTrue(interactions.likedIds.isEmpty()) }
         rule.onNodeWithTag("wish_menu_$id").performClick()
         rule.onNodeWithTag("wish_not_interested_$id").performClick()
         rule.onNodeWithTag("wish_card_$id").assertDoesNotExist()
@@ -61,6 +77,26 @@ class HomeCardInteractionsTest {
             interactions.restore(id)
         }
         rule.onNodeWithTag("wish_card_$id").assertIsDisplayed()
+    }
+
+    @Test
+    fun likeSurvivesFeedScrollAndCardMenuHasOnlyHideAndReport() {
+        val interactions = WishInteractionState()
+        val viewModel = HomeFeedViewModel(MockFeedRepository(clock))
+        rule.setContent {
+            BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
+                HomeFeedRoute({}, {}, viewModel = viewModel, wishInteractions = interactions)
+            }
+        }
+        rule.onNodeWithTag("wish_like_$id").performClick().assertIsSelected()
+        rule.onNodeWithTag("wish_feed").performScrollToIndex(4)
+        rule.onNodeWithTag("wish_feed").performScrollToIndex(3)
+        rule.onNodeWithTag("wish_like_$id").assertIsSelected()
+            .assertContentDescriptionEquals("Unlike AirPods Pro (2nd gen), 1 like")
+        rule.onNodeWithTag("wish_menu_$id").performClick()
+        rule.onNodeWithTag("wish_not_interested_$id").assertIsDisplayed()
+        rule.onNodeWithTag("wish_report_$id").assertIsDisplayed()
+        rule.onNodeWithText("Interested").assertDoesNotExist()
     }
 
     @Test
@@ -165,7 +201,7 @@ class HomeCardInteractionsTest {
             return results.single().layoutInput.style.color
         }
         assertEquals(DangerText, textColor("Report"))
-        assertEquals(Color(0xFF111827), textColor("Interested"))
+        rule.onNodeWithText("Interested").assertDoesNotExist()
         assertEquals(Color(0xFF111827), textColor("Not interested"))
         assertEquals(Color(0xFF9CA3AF), textColor("Spam, scam or inappropriate"))
     }

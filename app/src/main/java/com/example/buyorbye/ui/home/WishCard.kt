@@ -49,6 +49,7 @@ import com.example.buyorbye.ui.theme.Inter
 import com.example.buyorbye.ui.components.ActionMenuItem
 import com.example.buyorbye.ui.components.ActionPopupMenu
 import com.example.buyorbye.ui.components.VotedChip
+import com.example.buyorbye.ui.components.WishLikeButton
 import com.example.buyorbye.ui.components.WishEngagementMeta
 import com.example.buyorbye.ui.components.voteButtonPresentation
 import coil3.compose.AsyncImage
@@ -80,12 +81,13 @@ internal fun WishCard(
     modifier: Modifier = Modifier,
     onAuthorClick: (String) -> Unit = {},
     isFollowing: Boolean = false,
-    isInterested: Boolean = false,
+    isLiked: Boolean = false,
+    likeCount: Int = 0,
     menuExpanded: Boolean = false,
     onFollowToggle: () -> Unit = {},
     onMenuClick: () -> Unit = {},
     onMenuDismiss: () -> Unit = {},
-    onInterestedClick: () -> Unit = {},
+    onLikeClick: () -> Unit = {},
     onHideClick: () -> Unit = {},
     onReportClick: () -> Unit = {},
 ) {
@@ -110,12 +112,10 @@ internal fun WishCard(
             colors = colors,
             onAuthorClick = onAuthorClick,
             isFollowing = isFollowing,
-            isInterested = isInterested,
             menuExpanded = menuExpanded,
             onFollowToggle = onFollowToggle,
             onMenuClick = onMenuClick,
             onMenuDismiss = onMenuDismiss,
-            onInterestedClick = onInterestedClick,
             onHideClick = onHideClick,
             onReportClick = onReportClick,
         )
@@ -148,6 +148,14 @@ internal fun WishCard(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+            WishLikeButton(
+                wishTitle = wish.title,
+                liked = isLiked,
+                count = likeCount,
+                onClick = onLikeClick,
+                tag = "wish_like_${wish.id}",
+                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+            )
         }
 
         WishDetails(wish = wish, referenceTime = referenceTime, colors = colors)
@@ -213,12 +221,10 @@ private fun WishCardHeader(
     colors: WishCardColors,
     onAuthorClick: (String) -> Unit,
     isFollowing: Boolean,
-    isInterested: Boolean,
     menuExpanded: Boolean,
     onFollowToggle: () -> Unit,
     onMenuClick: () -> Unit,
     onMenuDismiss: () -> Unit,
-    onInterestedClick: () -> Unit,
     onHideClick: () -> Unit,
     onReportClick: () -> Unit,
 ) {
@@ -284,8 +290,6 @@ private fun WishCardHeader(
             if (menuExpanded) {
                 ActionPopupMenu(
                     items = listOf(
-                        ActionMenuItem("Interested", "wish_interested_${wish.id}", onInterestedClick,
-                            selected = isInterested),
                         ActionMenuItem("Not interested", "wish_not_interested_${wish.id}", onHideClick),
                         ActionMenuItem("Report", "wish_report_${wish.id}", onReportClick,
                             subtitle = "Spam, scam or inappropriate", destructive = true),

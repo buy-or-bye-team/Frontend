@@ -100,7 +100,7 @@ fun HomeFeedRoute(
         openMenuWishId = openMenuWishId,
         onMenuClick = { id -> openMenuWishId = if (openMenuWishId == id) null else id },
         onMenuDismiss = { openMenuWishId = null },
-        onInterestedClick = { id -> wishInteractions.toggleInterested(id); openMenuWishId = null },
+        onLikeClick = wishInteractions::toggleLiked,
         onHideClick = { id -> wishInteractions.hide(id); openMenuWishId = null },
         onReportClick = { id -> reportWishId = id; openMenuWishId = null },
     )
@@ -152,7 +152,7 @@ fun HomeFeedScreen(
     openMenuWishId: String? = null,
     onMenuClick: (String) -> Unit = {},
     onMenuDismiss: () -> Unit = {},
-    onInterestedClick: (String) -> Unit = {},
+    onLikeClick: (String) -> Unit = {},
     onHideClick: (String) -> Unit = {},
     onReportClick: (String) -> Unit = {},
 ) {
@@ -215,12 +215,13 @@ fun HomeFeedScreen(
                         onAuthorClick = onAuthorClick,
                         onVote = { choice -> onVote(wish.id, choice) },
                         isFollowing = wish.authorUserId?.let(followState::isFollowing) == true,
-                        isInterested = wish.id in wishInteractions.interestedIds,
+                        isLiked = wish.id in wishInteractions.likedIds,
+                        likeCount = wishInteractions.likeCount(wish.id),
                         menuExpanded = openMenuWishId == wish.id,
                         onFollowToggle = { wish.authorUserId?.let(followState::toggle) },
                         onMenuClick = { onMenuClick(wish.id) },
                         onMenuDismiss = onMenuDismiss,
-                        onInterestedClick = { onInterestedClick(wish.id) },
+                        onLikeClick = { onLikeClick(wish.id) },
                         onHideClick = { onHideClick(wish.id) },
                         onReportClick = { onReportClick(wish.id) },
                     )

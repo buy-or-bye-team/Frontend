@@ -1,7 +1,9 @@
 package com.example.buyorbye.ui.navigation
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
@@ -20,6 +23,8 @@ import com.example.buyorbye.ui.theme.BuyOrByeTheme
 import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.unit.dp
 
 class MainNavigationTest {
     @get:Rule val composeRule = createComposeRule()
@@ -71,24 +76,23 @@ class MainNavigationTest {
     }
 
     @Test
-    fun hidingInterestedWishUpdatesBothListsAndCounts() {
+    fun hidingLikedWishUpdatesBothListsAndCounts() {
         showMain()
         val id = MockFeedRepository.AIRPODS_ID
-        composeRule.onNodeWithTag("wish_menu_$id").performClick()
-        composeRule.onNodeWithTag("wish_interested_$id").performClick()
+        composeRule.onNodeWithTag("wish_like_$id").performClick()
         tab("My")
         composeRule.onNodeWithTag("my_menu_button").performClick()
-        composeRule.onNodeWithTag("my_menu_interested").performClick()
-        composeRule.onNodeWithTag("interested_count").assertTextEquals("1 wishes you marked as interesting")
+        composeRule.onNodeWithTag("my_menu_liked").performClick()
+        composeRule.onNodeWithTag("liked_count").assertTextEquals("1 wishes you hearted")
         composeRule.onNodeWithTag("my_subscreen_back").performClick()
         tab("Home")
         composeRule.onNodeWithTag("wish_menu_$id").performClick()
         composeRule.onNodeWithTag("wish_not_interested_$id").performClick()
         tab("My")
         composeRule.onNodeWithTag("my_menu_button").performClick()
-        composeRule.onNodeWithTag("my_menu_interested").performClick()
-        composeRule.onNodeWithTag("interested_count").assertTextEquals("0 wishes you marked as interesting")
-        composeRule.onNodeWithTag("interested_empty").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_menu_liked").performClick()
+        composeRule.onNodeWithTag("liked_count").assertTextEquals("0 wishes you hearted")
+        composeRule.onNodeWithTag("liked_empty").assertIsDisplayed()
         composeRule.onNodeWithTag("my_subscreen_back").performClick()
         composeRule.onNodeWithTag("my_menu_button").performClick()
         composeRule.onNodeWithTag("my_menu_not_interested").performClick()
@@ -99,41 +103,74 @@ class MainNavigationTest {
     }
 
     @Test
-    fun interestedMenuShowsSharedWishesAndDetailReturnsToInterested() {
+    fun likedMenuShowsSharedWishesAndDetailReturnsToLiked() {
         showMain()
         val id = MockFeedRepository.AIRPODS_ID
-        composeRule.onNodeWithTag("wish_menu_$id").performClick()
-        composeRule.onNodeWithTag("wish_interested_$id").performClick()
+        composeRule.onNodeWithTag("wish_like_$id").performClick()
         tab("My")
         composeRule.onNodeWithTag("my_menu_button").performClick()
         composeRule.onNodeWithTag("my_menu_comments").assertIsDisplayed()
-        composeRule.onNodeWithTag("my_menu_interested").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_menu_liked").assertIsDisplayed()
+        composeRule.onNodeWithText("Wishes you hearted").assertIsDisplayed()
         composeRule.onNodeWithTag("my_menu_not_interested").assertIsDisplayed()
         composeRule.onNodeWithTag("my_logout").assertIsDisplayed()
-        composeRule.onNodeWithTag("my_menu_interested").performClick()
+        composeRule.onNodeWithTag("my_menu_liked").performClick()
         composeRule.onNodeWithTag("main_bottom_navigation").assertDoesNotExist()
-        composeRule.onNodeWithTag("interested_count").assertTextEquals("1 wishes you marked as interesting")
-        composeRule.onNodeWithTag("interested_vote_$id").assertTextEquals("Vote").performClick()
+        composeRule.onNodeWithTag("liked_count").assertTextEquals("1 wishes you hearted")
+        composeRule.onNodeWithTag("liked_vote_$id").assertTextEquals("Vote").performClick()
         composeRule.onNodeWithText("Wish details").assertIsDisplayed()
         composeRule.onNodeWithTag("detail_vote_buy").performScrollTo().performClick()
         composeRule.onNodeWithTag("detail_back").performClick()
-        composeRule.onNodeWithTag("interested_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("interested_vote_$id").assertTextEquals("✓ Voted")
-        composeRule.onNodeWithTag("interested_wish_$id").performClick()
+        composeRule.onNodeWithTag("liked_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("liked_vote_$id").assertTextEquals("✓ Voted")
+        composeRule.onNodeWithTag("liked_wish_$id").performClick()
         composeRule.onNodeWithText("Wish details").assertIsDisplayed()
         pressBack()
-        composeRule.onNodeWithTag("interested_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("liked_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("my_subscreen_back").performClick()
         composeRule.onNodeWithTag("my_page_screen").assertIsDisplayed()
     }
 
     @Test
-    fun interestedEmptyAndCommentDeleteUseSharedState() {
+    fun homeAndDetailShareLikeAndUnlikingInLikedDetailRemovesRow() {
+        showMain()
+        val id = MockFeedRepository.AIRPODS_ID
+        composeRule.onNodeWithTag("wish_like_$id")
+            .assertContentDescriptionEquals("Like AirPods Pro (2nd gen), 0 likes")
+            .performClick().assertIsSelected()
+        composeRule.onNodeWithTag("wish_card_$id").performClick()
+        composeRule.onNodeWithTag("detail_like_$id").assertIsSelected()
+            .assertContentDescriptionEquals("Unlike AirPods Pro (2nd gen), 1 like")
+        composeRule.onNodeWithTag("detail_like_${id}_icon_filled", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("detail_like_${id}_count", useUnmergedTree = true).assertTextEquals("1")
+        val detailLikeBounds = composeRule.onNodeWithTag("detail_like_$id").getUnclippedBoundsInRoot()
+        assertTrue(detailLikeBounds.bottom - detailLikeBounds.top >= 48.dp)
+        composeRule.onNodeWithTag("detail_back").performClick()
+        composeRule.onNodeWithTag("wish_like_$id").assertIsSelected()
+        tab("My")
+        composeRule.onNodeWithTag("my_menu_button").performClick()
+        composeRule.onNodeWithTag("my_menu_liked").performClick()
+        composeRule.onNodeWithTag("liked_count").assertTextEquals("1 wishes you hearted")
+        composeRule.onNodeWithTag("liked_wish_$id").performClick()
+        composeRule.onNodeWithTag("detail_like_$id").performClick()
+        composeRule.onNodeWithTag("detail_like_$id")
+            .assertContentDescriptionEquals("Like AirPods Pro (2nd gen), 0 likes")
+        composeRule.onNodeWithTag("detail_back").performClick()
+        composeRule.onNodeWithTag("liked_count").assertTextEquals("0 wishes you hearted")
+        composeRule.onNodeWithTag("liked_empty").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_subscreen_back").performClick()
+        tab("Home")
+        composeRule.onNodeWithTag("wish_like_$id")
+            .assertContentDescriptionEquals("Like AirPods Pro (2nd gen), 0 likes")
+    }
+
+    @Test
+    fun likedEmptyAndCommentDeleteUseSharedState() {
         showMain()
         tab("My")
         composeRule.onNodeWithTag("my_menu_button").performClick()
-        composeRule.onNodeWithTag("my_menu_interested").performClick()
-        composeRule.onNodeWithTag("interested_empty").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_menu_liked").performClick()
+        composeRule.onNodeWithTag("liked_empty").assertIsDisplayed()
         composeRule.onNodeWithTag("my_subscreen_back").performClick()
         tab("Home")
         val id = MockFeedRepository.AIRPODS_ID
@@ -151,12 +188,11 @@ class MainNavigationTest {
     }
 
     @Test
-    fun logoutClearsInterestedAndHiddenSessionState() {
+    fun logoutClearsLikedAndHiddenSessionState() {
         var logoutCount = 0
         showMain(onLogout = { logoutCount++ })
         val id = MockFeedRepository.AIRPODS_ID
-        composeRule.onNodeWithTag("wish_menu_$id").performClick()
-        composeRule.onNodeWithTag("wish_interested_$id").performClick()
+        composeRule.onNodeWithTag("wish_like_$id").performClick()
         composeRule.onNodeWithTag("wish_menu_$id").performClick()
         composeRule.onNodeWithTag("wish_not_interested_$id").performClick()
         tab("My")
@@ -165,8 +201,8 @@ class MainNavigationTest {
         composeRule.onNodeWithTag("logout_confirm").performClick()
         composeRule.runOnIdle { assertEquals(1, logoutCount) }
         composeRule.onNodeWithTag("my_menu_button").performClick()
-        composeRule.onNodeWithTag("my_menu_interested").performClick()
-        composeRule.onNodeWithTag("interested_empty").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_menu_liked").performClick()
+        composeRule.onNodeWithTag("liked_empty").assertIsDisplayed()
         composeRule.onNodeWithTag("my_subscreen_back").performClick()
         composeRule.onNodeWithTag("my_menu_button").performClick()
         composeRule.onNodeWithTag("my_menu_not_interested").performClick()
@@ -198,6 +234,53 @@ class MainNavigationTest {
         composeRule.onNodeWithTag("my_tab_Votes").assertIsSelected()
         tab("Home")
         composeRule.onNodeWithTag("wish_feed").assertIsDisplayed()
+    }
+
+    @Test
+    fun myFollowersShortcutOpensFollowersWithSelectedBottomTabAndPreservesSearch() {
+        showMain()
+        tab("My")
+        val statsBounds = composeRule.onNodeWithTag("my_stats").getUnclippedBoundsInRoot()
+        val statsHeight = statsBounds.bottom - statsBounds.top
+        val followersBounds = composeRule.onNodeWithTag("my_stat_followers").getUnclippedBoundsInRoot()
+        assertEquals(statsHeight,
+            followersBounds.bottom - followersBounds.top)
+        composeRule.onNodeWithTag("my_stat_followers").performClick()
+        composeRule.onNodeWithTag("friends_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("friends_tab_Followers").assertIsSelected()
+            .assertTextEquals("Followers 5")
+        composeRule.onNodeWithTag("friends_tab_Following").assertIsNotSelected()
+        composeRule.onNodeWithTag("main_bottom_Friends").assertIsSelected()
+        composeRule.onNodeWithTag("friends_search").performTextInput("jisoo")
+        composeRule.onNodeWithTag("friend_follow_jisoo").assertIsDisplayed().performClick()
+        tab("My")
+        composeRule.onNodeWithTag("my_stat_following").assertTextEquals("4", "Following")
+        tab("Friends")
+        composeRule.onNodeWithTag("friends_tab_Followers").assertIsSelected()
+        composeRule.onNodeWithTag("friends_search").assertTextContains("jisoo")
+    }
+
+    @Test
+    fun myFollowingShortcutSelectsFollowingAfterFriendsWasOnFollowers() {
+        showMain()
+        tab("Friends")
+        composeRule.onNodeWithTag("friends_tab_Followers").performClick()
+        tab("My")
+        val statsBounds = composeRule.onNodeWithTag("my_stats").getUnclippedBoundsInRoot()
+        val statsHeight = statsBounds.bottom - statsBounds.top
+        val followingBounds = composeRule.onNodeWithTag("my_stat_following").getUnclippedBoundsInRoot()
+        assertEquals(statsHeight,
+            followingBounds.bottom - followingBounds.top)
+        composeRule.onNodeWithTag("my_stat_following").performClick()
+        composeRule.onNodeWithTag("friends_tab_Following").assertIsSelected()
+            .assertTextEquals("Following 3")
+        composeRule.onNodeWithTag("friends_tab_Followers").assertIsNotSelected()
+        composeRule.onNodeWithTag("main_bottom_Friends").assertIsSelected()
+        composeRule.onNodeWithTag("my_tab_Wishes").assertDoesNotExist()
+        tab("My")
+        composeRule.onNodeWithTag("my_tab_Wishes").assertIsSelected()
+        composeRule.onNodeWithTag("my_stat_wishes").onChildren().onFirst()
+            .assertTextEquals("2")
     }
 
     @Test
@@ -272,15 +355,14 @@ class MainNavigationTest {
     }
 
     @Test
-    fun interestedSelectionSurvivesTabSwitchAndReportShowsMockSnackbar() {
+    fun likedSelectionSurvivesTabSwitchAndReportShowsMockSnackbar() {
         showMain()
         val id = MockFeedRepository.AIRPODS_ID
-        composeRule.onNodeWithTag("wish_menu_$id").performClick()
-        composeRule.onNodeWithTag("wish_interested_$id").performClick()
+        composeRule.onNodeWithTag("wish_like_$id").performClick()
         tab("Friends")
         tab("Home")
+        composeRule.onNodeWithTag("wish_like_$id").assertIsSelected()
         composeRule.onNodeWithTag("wish_menu_$id").performClick()
-        composeRule.onNodeWithTag("wish_interested_$id").assertIsSelected()
         composeRule.onNodeWithTag("wish_report_$id").performClick()
         composeRule.onNodeWithTag("report_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("report_confirm").performClick()
@@ -352,8 +434,7 @@ class MainNavigationTest {
         composeRule.onNodeWithTag("friends_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("friend_row_mina").assertDoesNotExist()
         tab("My")
-        composeRule.onNodeWithTag("my_stat_following").onChildren().onFirst()
-            .assertTextEquals("2")
+        composeRule.onNodeWithTag("my_stat_following").assertTextEquals("2", "Following")
         tab("Friends")
         composeRule.onNodeWithTag("friends_tab_Followers").performClick()
         composeRule.onNodeWithTag("friend_identity_mina").performClick()

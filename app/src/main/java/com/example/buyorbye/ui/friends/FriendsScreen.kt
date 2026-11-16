@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -64,7 +65,7 @@ private val LightBorder = Color(0xFFE5E7EB)
 private val FollowingBorder = Color(0xFFD1D5DB)
 private val Pink = Color(0xFFFF008C)
 
-private enum class FriendsTab { Following, Followers }
+enum class FriendsTab { Following, Followers }
 private enum class BottomItem { Home, Friends, Alerts, My }
 
 @Composable
@@ -74,12 +75,20 @@ fun FriendsScreen(
     followState: FollowState? = null,
     onUserClick: (String) -> Unit = {},
     showBottomNavigation: Boolean = true,
+    requestedTab: FriendsTab? = null,
+    onRequestedTabHandled: () -> Unit = {},
 ) {
     var selectedTabName by rememberSaveable { mutableStateOf(FriendsTab.Following.name) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(requestedTab) {
+        requestedTab?.let { tab ->
+            selectedTabName = tab.name
+            onRequestedTabHandled()
+        }
+    }
     val state = followState ?: rememberFollowState(users.filter { it.initiallyFollowing }.map { it.id }.toSet())
     val followingIds = state.followingIds
-    val selectedTab = FriendsTab.valueOf(selectedTabName)
+    val selectedTab = requestedTab ?: FriendsTab.valueOf(selectedTabName)
     val followerCount = users.count { it.followsMe }
     val query = searchQuery.trim().removePrefix("@").lowercase(Locale.ROOT)
     val tabUsers = users.filter { user ->
