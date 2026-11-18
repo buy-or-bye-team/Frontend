@@ -3,16 +3,25 @@ package com.example.buyorbye.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.buyorbye.ui.auth.AuthFlow
 import com.example.buyorbye.ui.login.LoginViewModel
 import com.example.buyorbye.ui.navigation.MainNavigation
 
-private enum class AppDestination {
-    Auth,
-    Home,
+internal class AppSessionViewModel : ViewModel() {
+    // ViewModel survives Activity recreation, but a new app process starts at Login.
+    var isLoggedIn by mutableStateOf(false)
+        private set
+
+    fun onLoginSuccess() {
+        isLoggedIn = true
+    }
+
+    fun onLogout() {
+        isLoggedIn = false
+    }
 }
 
 @Composable
@@ -21,21 +30,20 @@ fun AppFlow(
     onNewWishClick: () -> Unit = {},
     onWishClick: (String) -> Unit = {},
 ) {
-    // Deliberately not saveable: a new app process starts at Login.
-    var destination by remember { mutableStateOf(AppDestination.Auth) }
+    val sessionViewModel: AppSessionViewModel = viewModel()
     val loginViewModel: LoginViewModel = viewModel(factory = LoginViewModel.Factory)
 
-    when (destination) {
-        AppDestination.Auth -> AuthFlow(
-            onLoginSuccess = { destination = AppDestination.Home },
+    if (!sessionViewModel.isLoggedIn) {
+        AuthFlow(
+            onLoginSuccess = sessionViewModel::onLoginSuccess,
             onGoogleLoginClick = onGoogleLoginClick,
             loginViewModel = loginViewModel,
         )
-
-        AppDestination.Home -> MainNavigation(
+    } else {
+        MainNavigation(
             onLogout = {
                 loginViewModel.resetForLogout()
-                destination = AppDestination.Auth
+                sessionViewModel.onLogout()
             },
             onNewWishClick = onNewWishClick,
             onWishClick = onWishClick,

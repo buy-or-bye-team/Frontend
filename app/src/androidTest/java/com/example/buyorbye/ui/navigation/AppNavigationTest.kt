@@ -39,6 +39,54 @@ class AppNavigationTest {
     }
 
     @Test
+    fun activityRecreationKeepsLoginAndSignUpScreens() {
+        composeRule.onNodeWithText("Login").assertIsDisplayed()
+        composeRule.activityRule.scenario.recreate()
+        composeRule.onNodeWithText("Login").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("login_sign_up").performClick()
+        composeRule.onNodeWithTag("create_account").assertIsDisplayed()
+        composeRule.activityRule.scenario.recreate()
+        composeRule.onNodeWithTag("create_account").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.onNodeWithText("Login").assertIsDisplayed()
+    }
+
+    @Test
+    fun activityRecreationKeepsAuthenticatedHomeAndMainTabs() {
+        login()
+        composeRule.activityRule.scenario.recreate()
+        composeRule.onNodeWithTag("wish_feed").assertIsDisplayed()
+        composeRule.onNodeWithText("Login").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("main_bottom_Friends").performClick()
+        composeRule.onNodeWithTag("friends_screen").assertIsDisplayed()
+        composeRule.activityRule.scenario.recreate()
+        composeRule.onNodeWithTag("friends_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("Login").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("main_bottom_My").performClick()
+        composeRule.onNodeWithTag("my_page_screen").assertIsDisplayed()
+        composeRule.activityRule.scenario.recreate()
+        composeRule.onNodeWithTag("my_page_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("Login").assertDoesNotExist()
+    }
+
+    @Test
+    fun logoutThenActivityRecreationKeepsLoginScreen() {
+        login()
+        composeRule.onNodeWithTag("main_bottom_My").performClick()
+        composeRule.onNodeWithTag("my_menu_button").performClick()
+        composeRule.onNodeWithTag("my_logout").performClick()
+        composeRule.onNodeWithTag("logout_confirm").performClick()
+        composeRule.onNodeWithText("Login").assertIsDisplayed()
+
+        composeRule.activityRule.scenario.recreate()
+        composeRule.onNodeWithText("Login").assertIsDisplayed()
+        composeRule.onNodeWithTag("main_bottom_navigation").assertDoesNotExist()
+    }
+
+    @Test
     fun loginLogoutCancelConfirmAndReloginResetMainState() {
         login()
         composeRule.onNodeWithTag("main_bottom_Friends").performClick()
