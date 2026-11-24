@@ -7,8 +7,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.viewModelScope
 import com.example.buyorbye.data.auth.AuthRepository
+import com.example.buyorbye.data.auth.AuthRepositoryProvider
 import com.example.buyorbye.data.auth.AuthResult
-import com.example.buyorbye.data.auth.MockAuthRepository
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,6 +57,12 @@ class LoginViewModel(
         _uiState.value = LoginUiState()
     }
 
+    fun rejectFirebaseGoogleSignIn() {
+        val message = "Google sign-in is not available in Firebase development mode."
+        _uiState.update { it.copy(errorMessage = message) }
+        _events.trySend(LoginEvent.ShowError(message))
+    }
+
     fun onEmailChange(email: String) {
         if (_uiState.value.isLoading) return
         _uiState.update { it.copy(email = email, errorMessage = null) }
@@ -95,23 +101,24 @@ class LoginViewModel(
         }
 
         viewModelScope.launch {
-            when (
-                val result = authRepository.login(
-                    email = normalizedEmail,
-                    password = currentState.password,
-                )
-            ) {
-                AuthResult.Success -> {
-                    _uiState.update { it.copy(isLoading = false, errorMessage = null) }
-                    _events.send(LoginEvent.LoginSucceeded)
-                }
+            handleLoginResult(authRepository.login(
+                email = normalizedEmail,
+                password = currentState.password,
+            ))
+        }
+    }
 
-                is AuthResult.Failure -> {
-                    _uiState.update {
-                        it.copy(isLoading = false, errorMessage = result.message)
-                    }
-                    _events.send(LoginEvent.ShowError(result.message))
-                }
+    /** Keeps the one-time event while clearing the real credential after success. */
+    internal suspend fun handleLoginResult(result: AuthResult) {
+        when (result) {
+            AuthResult.Success -> {
+                _uiState.update { it.copy(password = "", isLoading = false, errorMessage = null) }
+                _events.send(LoginEvent.LoginSucceeded)
+            }
+
+            is AuthResult.Failure -> {
+                _uiState.update { it.copy(isLoading = false, errorMessage = result.message) }
+                _events.send(LoginEvent.ShowError(result.message))
             }
         }
     }
@@ -124,10 +131,12 @@ class LoginViewModel(
     }
 
     companion object {
-        val Factory: ViewModelProvider.Factory = viewModelFactory {
+        fun factory(createRepository: () -> AuthRepository): ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                LoginViewModel(authRepository = MockAuthRepository())
+                LoginViewModel(authRepository = createRepository())
             }
         }
+
+        val Factory: ViewModelProvider.Factory = factory(AuthRepositoryProvider.Mock.createAuthRepository)
     }
 }
