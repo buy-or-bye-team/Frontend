@@ -104,6 +104,10 @@ import com.example.buyorbye.data.feed.WishCategory
 import com.example.buyorbye.data.feed.WishComment
 import com.example.buyorbye.data.feed.formatUsdPrice
 import com.example.buyorbye.data.feed.votePercentages
+import com.example.buyorbye.data.feed.read.CommentReadState
+import com.example.buyorbye.data.feed.read.WishReadItem
+import com.example.buyorbye.data.feed.read.WishReadMetadata
+import com.example.buyorbye.ui.home.formatReadPrice
 import com.example.buyorbye.ui.components.VotedChip
 import com.example.buyorbye.ui.components.WishLikeButton
 import com.example.buyorbye.ui.components.WishEngagementMeta
@@ -376,6 +380,89 @@ private fun WishDetailAppBar(onBack: () -> Unit) {
     }
 }
 
+/** Firebase-only presentation. It shares the existing Detail primitives but exposes no write callback. */
+@Composable
+fun FirebaseWishDetailContent(
+    item: WishReadItem,
+    comments: CommentReadState,
+    onBack: () -> Unit,
+    onLogout: () -> Unit,
+    onRetryComments: () -> Unit,
+) {
+    val wish = item.wish
+    val listState = rememberLazyListState()
+    Column(Modifier.fillMaxSize().background(Color.White)
+        .windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.weight(1f)) { WishDetailAppBar(onBack) }
+            Button(onClick = onLogout) { Text("Log out") }
+        }
+        Text("Read only · Voting, liking, and commenting are unavailable.",
+            color = DetailSecondaryText, fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag("firebase_detail_body"),
+            contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item(key = "product") {
+                ProductImage(wish, item.metadata.isLiked == true, item.metadata.likeCount ?: 0,
+                    onLikeClick = {}, readOnly = true, readMetadata = item.metadata)
+            }
+            item(key = "owner") { OwnerAndCategoryRow(wish, item.metadata.authorProfileUrl) }
+            item(key = "wish_info") { WishInformation(wish, readOnly = true) }
+            if (wish.cardVariant == com.example.buyorbye.data.feed.WishCardVariant.AccentContrast)
+                item(key = "urgent") { Text("Urgent", color = DeadlineText) }
+            if (wish.description.isNotBlank()) item(key = "description") {
+                Text(wish.description, color = DetailSecondaryText)
+            }
+            item(key = "deadline") { DeadlineBanner(wish.endsAt, Instant.now()) }
+            item(key = "vote_results") { VoteResultSection(wish) }
+            if (item.metadata.status != null || item.metadata.aiCommentSummary != null) item(key = "metadata") {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    item.metadata.status?.let { Text("Status: ${it.name}", color = DetailSecondaryText) }
+                    item.metadata.aiCommentSummary?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, color = DetailSecondaryText)
+                    }
+                }
+            }
+            item(key = "comments_title") {
+                Text(stringResource(R.string.detail_comments_title, wish.commentCount),
+                    color = DetailText, style = detailSectionTitleStyle())
+            }
+            when (comments) {
+                CommentReadState.Loading -> item(key = "comments_loading") {
+                    Text("Checking comments on the server...", color = DetailSecondaryText)
+                }
+                is CommentReadState.Error -> item(key = "comments_error") {
+                    Column {
+                        Text("Comments unavailable.", color = DetailSecondaryText)
+                        Button(onClick = onRetryComments) { Text("Retry comments") }
+                    }
+                }
+                is CommentReadState.Content -> {
+                    if (comments.rejectedDocumentCount > 0) item(key = "comments_warning") {
+                        Text("Some comments could not be displayed.", color = DetailSecondaryText)
+                    }
+                    if (comments.items.isEmpty() && comments.rejectedDocumentCount == 0)
+                        item(key = "comments_empty") {
+                        Text("No comments yet.", color = DetailSecondaryText)
+                    }
+                    items(comments.items, key = { it.comment.id }) { readComment ->
+                        Column {
+                            CommentItem(readComment.comment, onEdit = {}, onDelete = {}, readOnly = true,
+                                authorProfileUrl = readComment.authorProfileUrl)
+                            val postedAt = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.US)
+                                .withZone(ZoneId.systemDefault())
+                                .format(Instant.ofEpochMilli(readComment.createdAtMillis))
+                            Text("${readComment.voteChoice?.name ?: "No vote"} · $postedAt",
+                                color = OwnerText, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun WishDetailBody(
     uiState: WishDetailUiState,
@@ -436,7 +523,8 @@ private fun WishDetailBody(
 }
 
 @Composable
-private fun ProductImage(wish: Wish, isLiked: Boolean, likeCount: Int, onLikeClick: () -> Unit) {
+private fun ProductImage(wish: Wish, isLiked: Boolean, likeCount: Int, onLikeClick: () -> Unit,
+                         readOnly: Boolean = false, readMetadata: WishReadMetadata? = null) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -447,6 +535,7 @@ private fun ProductImage(wish: Wish, isLiked: Boolean, likeCount: Int, onLikeCli
         contentAlignment = Alignment.Center,
     ) {
         val photoUri = wish.photoUriStrings.firstOrNull()
+        var imageFailed by remember(photoUri, readOnly) { mutableStateOf(false) }
         if (photoUri == null) {
             Text(
                 text = stringResource(R.string.wish_product_image),
@@ -458,15 +547,28 @@ private fun ProductImage(wish: Wish, isLiked: Boolean, likeCount: Int, onLikeCli
                     lineHeight = 17.sp,
                 ),
             )
+        } else if (readOnly && imageFailed) {
+            Text("Image unavailable", color = PlaceholderText)
         } else {
             AsyncImage(
                 model = photoUri,
                 contentDescription = stringResource(R.string.wish_product_image),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
+                onError = { if (readOnly) imageFailed = true },
             )
         }
-        WishLikeButton(
+        if (readOnly) {
+            Text(
+                readMetadata?.likeCount?.let { count ->
+                    if (readMetadata.isLiked == true) "Liked · $count" else "Likes · $count"
+                } ?: "Likes unavailable",
+                modifier = Modifier.align(Alignment.BottomEnd)
+                    .background(Color.White.copy(alpha = 0.94f), RoundedCornerShape(8.dp))
+                    .padding(8.dp),
+                color = DetailSecondaryText,
+            )
+        } else WishLikeButton(
             wishTitle = wish.title,
             liked = isLiked,
             count = likeCount,
@@ -478,20 +580,25 @@ private fun ProductImage(wish: Wish, isLiked: Boolean, likeCount: Int, onLikeCli
 }
 
 @Composable
-private fun OwnerAndCategoryRow(wish: Wish) {
+private fun OwnerAndCategoryRow(wish: Wish, authorProfileUrl: String? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Image(
-            painter = painterResource(R.drawable.ic_signup_default_avatar),
-            contentDescription = null,
-            modifier = Modifier
-                .size(24.dp)
-                .clip(CircleShape),
-        )
+        var avatarFailed by remember(authorProfileUrl) { mutableStateOf(false) }
+        if (authorProfileUrl != null && !avatarFailed) {
+            AsyncImage(model = authorProfileUrl, contentDescription = null,
+                modifier = Modifier.size(24.dp).clip(CircleShape),
+                contentScale = ContentScale.Crop, onError = { avatarFailed = true })
+        } else {
+            Image(
+                painter = painterResource(R.drawable.ic_signup_default_avatar),
+                contentDescription = null,
+                modifier = Modifier.size(24.dp).clip(CircleShape),
+            )
+        }
         Spacer(Modifier.size(8.dp))
         Text(
             text = stringResource(
@@ -528,7 +635,7 @@ private fun OwnerAndCategoryRow(wish: Wish) {
 }
 
 @Composable
-private fun WishInformation(wish: Wish) {
+private fun WishInformation(wish: Wish, readOnly: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             text = wish.title,
@@ -542,7 +649,8 @@ private fun WishInformation(wish: Wish) {
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = formatUsdPrice(wish.priceMinorUnits),
+                text = if (readOnly) formatReadPrice(wish.priceMinorUnits, wish.currencyCode)
+                    else formatUsdPrice(wish.priceMinorUnits),
                 color = OwnerText,
                 style = TextStyle(
                     fontFamily = Inter,
@@ -823,6 +931,8 @@ private fun CommentItem(
     comment: WishComment,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    readOnly: Boolean = false,
+    authorProfileUrl: String? = null,
 ) {
     var menuExpanded by rememberSaveable(comment.id) { mutableStateOf(false) }
     var menuRequested by rememberSaveable(comment.id) { mutableStateOf(false) }
@@ -842,13 +952,18 @@ private fun CommentItem(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Image(
-            painter = painterResource(R.drawable.ic_signup_default_avatar),
-            contentDescription = null,
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape),
-        )
+        var avatarFailed by remember(authorProfileUrl) { mutableStateOf(false) }
+        if (authorProfileUrl != null && !avatarFailed) {
+            AsyncImage(model = authorProfileUrl, contentDescription = null,
+                modifier = Modifier.size(32.dp).clip(CircleShape),
+                contentScale = ContentScale.Crop, onError = { avatarFailed = true })
+        } else {
+            Image(
+                painter = painterResource(R.drawable.ic_signup_default_avatar),
+                contentDescription = null,
+                modifier = Modifier.size(32.dp).clip(CircleShape),
+            )
+        }
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -874,7 +989,7 @@ private fun CommentItem(
                 ),
             )
         }
-        if (comment.isOwnedByCurrentUser) {
+        if (comment.isOwnedByCurrentUser && !readOnly) {
             Box {
                 IconButton(
                     onClick = {

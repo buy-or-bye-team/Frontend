@@ -2,6 +2,7 @@ package com.example.buyorbye.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,8 +18,10 @@ import com.example.buyorbye.data.auth.AuthRepositoryProvider
 import com.example.buyorbye.data.auth.FirebaseAuthSession
 import com.example.buyorbye.data.auth.FirebaseSessionState
 import com.example.buyorbye.ui.auth.AuthFlow
-import com.example.buyorbye.ui.auth.FirebaseAuthenticatedScreen
 import com.example.buyorbye.ui.auth.FirebaseSessionStatusScreen
+import com.example.buyorbye.ui.home.FirebaseHomeRoute
+import com.example.buyorbye.ui.home.FirebaseHomeViewModel
+import com.example.buyorbye.ui.detail.FirebaseDetailViewModel
 import com.example.buyorbye.ui.login.LoginViewModel
 import com.example.buyorbye.ui.navigation.MainNavigation
 import com.example.buyorbye.ui.signup.SignUpViewModel
@@ -90,6 +93,14 @@ fun AppFlow(
     if (sessionViewModel.firebaseSession != null) {
         LaunchedEffect(sessionViewModel) { sessionViewModel.initializeFirebaseSession() }
         val sessionState by sessionViewModel.firebaseSession.state.collectAsStateWithLifecycle()
+        val firebaseHomeViewModel: FirebaseHomeViewModel = viewModel(factory = FirebaseHomeViewModel.Factory)
+        val firebaseDetailViewModel: FirebaseDetailViewModel = viewModel(factory = FirebaseDetailViewModel.Factory)
+        LaunchedEffect(sessionState) {
+            if (sessionState !is FirebaseSessionState.Authenticated) {
+                firebaseHomeViewModel.clear()
+                firebaseDetailViewModel.clear()
+            }
+        }
 
         when (val current = sessionState) {
             FirebaseSessionState.Checking -> FirebaseSessionStatusScreen()
@@ -99,13 +110,19 @@ fun AppFlow(
                 loginViewModel = loginViewModel,
                 signUpViewModelFactory = signUpFactory,
             )
-            is FirebaseSessionState.Authenticated -> FirebaseAuthenticatedScreen(
-                profile = current.profile,
-                onLogout = {
-                    loginViewModel.resetForLogout()
-                    sessionViewModel.onLogout()
-                },
-            )
+            is FirebaseSessionState.Authenticated -> key(current.profile.uid) {
+                FirebaseHomeRoute(
+                    profile = current.profile,
+                    viewModel = firebaseHomeViewModel,
+                    detailViewModel = firebaseDetailViewModel,
+                    onLogout = {
+                        firebaseHomeViewModel.clear()
+                        firebaseDetailViewModel.clear()
+                        loginViewModel.resetForLogout()
+                        sessionViewModel.onLogout()
+                    },
+                )
+            }
             is FirebaseSessionState.Error -> FirebaseSessionStatusScreen(
                 errorMessage = current.message,
                 onRetry = sessionViewModel::retryFirebaseRestore,

@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
@@ -51,6 +53,7 @@ import com.example.buyorbye.data.feed.FeedCategoryFilter
 import com.example.buyorbye.data.feed.FeedScope
 import com.example.buyorbye.data.feed.FeedSortOption
 import com.example.buyorbye.data.feed.VoteChoice
+import com.example.buyorbye.data.feed.read.WishReadMetadata
 import com.example.buyorbye.ui.theme.Inter
 import com.example.buyorbye.ui.follow.FollowState
 import com.example.buyorbye.ui.components.ConfirmationDialog
@@ -138,12 +141,12 @@ fun HomeFeedRoute(
 @Composable
 fun HomeFeedScreen(
     uiState: HomeFeedUiState,
-    onNewWishClick: () -> Unit,
-    onWishClick: (String) -> Unit,
+    onNewWishClick: (() -> Unit)?,
+    onWishClick: ((String) -> Unit)?,
     onScopeSelected: (FeedScope) -> Unit,
     onCategorySelected: (FeedCategoryFilter) -> Unit,
     onSortClick: () -> Unit,
-    onVote: (String, VoteChoice) -> Unit,
+    onVote: ((String, VoteChoice) -> Unit)?,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
     onAuthorClick: (String) -> Unit = {},
@@ -155,15 +158,25 @@ fun HomeFeedScreen(
     onLikeClick: (String) -> Unit = {},
     onHideClick: (String) -> Unit = {},
     onReportClick: (String) -> Unit = {},
+    readOnly: Boolean = false,
+    readMetadataByWishId: Map<String, WishReadMetadata> = emptyMap(),
+    readDisplay: FirebaseHomeDisplay? = null,
+    rejectedDocumentCount: Int = 0,
+    onRetry: (() -> Unit)? = null,
+    applySafeDrawing: Boolean = true,
+    allowReadOnlyDetail: Boolean = false,
 ) {
-    val visibleWishes = uiState.visibleWishes.filterNot { it.id in wishInteractions.hiddenIds }
+    require(if (readOnly) onNewWishClick == null && onVote == null && (allowReadOnlyDetail == (onWishClick != null))
+        else onNewWishClick != null && onWishClick != null && onVote != null)
+    val visibleWishes = if (readOnly) uiState.visibleWishes
+        else uiState.visibleWishes.filterNot { it.id in wishInteractions.hiddenIds }
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(HomeBackground)
-            .windowInsetsPadding(WindowInsets.safeDrawing),
+            .then(if (applySafeDrawing) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier),
     ) {
-        HomeAppBar(onNewWishClick = onNewWishClick)
+        HomeAppBar(onNewWishClick = onNewWishClick, readOnly = readOnly)
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -183,7 +196,33 @@ fun HomeFeedScreen(
             item(key = "sort") {
                 SortRow(uiState.selectedSort, visibleWishes.size, onSortClick)
             }
-            if (visibleWishes.isEmpty()) {
+            if (readOnly && rejectedDocumentCount > 0 && readDisplay != FirebaseHomeDisplay.AllInvalid) {
+                item(key = "read_warning") { Text("Some wishes could not be displayed.", color = SecondaryText) }
+            }
+            if (readOnly && readDisplay != FirebaseHomeDisplay.Content) {
+                item(key = "read_status") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        when (readDisplay) {
+                            FirebaseHomeDisplay.Loading -> {
+                                CircularProgressIndicator()
+                                Text("Checking feed on the server...", color = SecondaryText)
+                            }
+                            FirebaseHomeDisplay.Error -> {
+                                Text("Could not load the feed. Check your connection and try again.", color = SecondaryText)
+                                if (onRetry != null) Button(onClick = onRetry) { Text("Retry") }
+                            }
+                            FirebaseHomeDisplay.AllInvalid -> Text("Feed data could not be displayed.", color = SecondaryText)
+                            FirebaseHomeDisplay.FilterEmpty -> Text("No wishes match this filter.", color = SecondaryText)
+                            FirebaseHomeDisplay.Empty -> Text("No accessible wishes yet.", color = SecondaryText)
+                            else -> Unit
+                        }
+                    }
+                }
+            } else if (visibleWishes.isEmpty()) {
                 item(key = "empty") {
                     Box(
                         modifier = Modifier
@@ -211,9 +250,9 @@ fun HomeFeedScreen(
                     WishCard(
                         wish = wish,
                         referenceTime = uiState.referenceTime,
-                        onClick = { onWishClick(wish.id) },
+                        onClick = { onWishClick?.invoke(wish.id) },
                         onAuthorClick = onAuthorClick,
-                        onVote = { choice -> onVote(wish.id, choice) },
+                        onVote = { choice -> onVote?.invoke(wish.id, choice) },
                         isFollowing = wish.authorUserId?.let(followState::isFollowing) == true,
                         isLiked = wish.id in wishInteractions.likedIds,
                         likeCount = wishInteractions.likeCount(wish.id),
@@ -224,6 +263,9 @@ fun HomeFeedScreen(
                         onLikeClick = { onLikeClick(wish.id) },
                         onHideClick = { onHideClick(wish.id) },
                         onReportClick = { onReportClick(wish.id) },
+                        readOnly = readOnly,
+                        readMetadata = readMetadataByWishId[wish.id],
+                        allowReadOnlyDetail = allowReadOnlyDetail,
                     )
                 }
             }
@@ -232,7 +274,7 @@ fun HomeFeedScreen(
 }
 
 @Composable
-private fun HomeAppBar(onNewWishClick: () -> Unit) {
+private fun HomeAppBar(onNewWishClick: (() -> Unit)?, readOnly: Boolean) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -252,7 +294,7 @@ private fun HomeAppBar(onNewWishClick: () -> Unit) {
         )
         Spacer(Modifier.weight(1f))
         Text(
-            text = stringResource(R.string.home_new_wish),
+            text = if (readOnly) "Read only" else stringResource(R.string.home_new_wish),
             color = PinkAccent,
             style = TextStyle(
                 fontFamily = Inter,
@@ -261,7 +303,7 @@ private fun HomeAppBar(onNewWishClick: () -> Unit) {
                 lineHeight = 18.sp,
             ),
             modifier = Modifier
-                .clickable(onClick = onNewWishClick)
+                .then(if (readOnly) Modifier else Modifier.clickable { onNewWishClick?.invoke() })
                 .padding(horizontal = 4.dp, vertical = 8.dp)
                 .testTag("new_wish"),
         )
