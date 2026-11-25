@@ -209,7 +209,7 @@ fun NewWishRoute(
 }
 
 @Composable
-private fun NewWishDiscardDialog(
+internal fun NewWishDiscardDialog(
     onCancel: () -> Unit,
     onDiscard: () -> Unit,
 ) {
@@ -242,6 +242,8 @@ fun NewWishScreen(
     onSetEndTimeSelected: () -> Unit,
     onPostWish: () -> Unit,
     modifier: Modifier = Modifier,
+    pointMessage: String? = null,
+    submissionMessage: String? = null,
 ) {
     val productFocus = remember { FocusRequester() }
     val priceFocus = remember { FocusRequester() }
@@ -373,7 +375,7 @@ fun NewWishScreen(
                     style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp),
                 )
                 Text(
-                    stringResource(R.string.new_wish_points_balance),
+                    pointMessage ?: stringResource(R.string.new_wish_points_balance),
                     color = NewWishSecondary,
                     style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp),
                 )
@@ -393,6 +395,11 @@ fun NewWishScreen(
                     stringResource(R.string.new_wish_post),
                     style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp),
                 )
+            }
+            if (submissionMessage != null) {
+                Text(submissionMessage, color = NewWishSecondary,
+                    style = TextStyle(fontFamily = Inter, fontSize = 13.sp, lineHeight = 18.sp),
+                    modifier = Modifier.testTag("new_wish_submission_status"))
             }
         }
     }

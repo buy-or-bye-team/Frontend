@@ -308,6 +308,42 @@ class FirebaseAuthSessionTest {
     }
 
     @Test
+    fun refreshProfileUsesServerValueAndFailureKeepsPriorConfirmedProfile() = runBlocking {
+        val gateway = FakeGateway().apply {
+            currentUid = profile.uid
+            profileResult = Result.success(profile)
+        }
+        val session = FirebaseAuthSession(gateway)
+        session.restore()
+        val refreshed = profile.copy(points = 70)
+        gateway.profileResult = Result.success(refreshed)
+        assertEquals(refreshed, session.refreshProfile(profile.uid).getOrThrow())
+        assertEquals(70, (session.state.value as FirebaseSessionState.Authenticated).profile.points)
+        gateway.profileResult = Result.failure(IllegalStateException("offline"))
+        assertTrue(session.refreshProfile(profile.uid).isFailure)
+        assertEquals(70, (session.state.value as FirebaseSessionState.Authenticated).profile.points)
+    }
+
+    @Test
+    fun refreshProfileRejectsOtherUidAndLateResultAfterLogout() = runBlocking {
+        val release = CompletableDeferred<Result<UserDto?>>()
+        val gateway = FakeGateway().apply {
+            currentUid = profile.uid
+            profileResult = Result.success(profile)
+        }
+        val session = FirebaseAuthSession(gateway)
+        session.restore()
+        assertTrue(session.refreshProfile("other-uid").isFailure)
+        gateway.onProfileLookup = { release.await() }
+        val pending = async { session.refreshProfile(profile.uid) }
+        kotlinx.coroutines.yield()
+        session.logout()
+        release.complete(Result.success(profile.copy(points = 70)))
+        assertTrue(pending.await().isFailure)
+        assertEquals(FirebaseSessionState.SignedOut, session.state.value)
+    }
+
+    @Test
     fun lateLoginResultAfterLogoutCannotRestoreSession() = runBlocking {
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Result<UserDto>>()
@@ -364,6 +400,7 @@ class FirebaseAuthSessionTest {
         var signOutError: Exception? = null
         var signOutCalls = 0
         var profileLookups = 0
+        var onProfileLookup: (suspend () -> Result<UserDto?>)? = null
         var onLogin: suspend (String, String) -> Result<UserDto> = { _, _ ->
             Result.failure(IllegalStateException("Login not configured."))
         }
@@ -395,7 +432,7 @@ class FirebaseAuthSessionTest {
 
         override suspend fun getCurrentUserProfile(): Result<UserDto?> {
             profileLookups++
-            return profileResult
+            return onProfileLookup?.invoke() ?: profileResult
         }
     }
 }

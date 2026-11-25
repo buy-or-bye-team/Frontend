@@ -57,6 +57,30 @@ class FirebaseDetailStateHolderTest {
         } finally { scope.cancel() }
     }
 
+    @Test fun uncertainAccessStopsCommentsUntilServerAccessReturns() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fake = FakeRepository()
+            val holder = FirebaseDetailStateHolder(fake, scope)
+            holder.bind("uid", "wish")
+            fake.detail("uid", "wish").value = content("wish")
+            until { fake.commentActive.get() == 1 }
+            fake.comments("uid", "wish").value = CommentReadState.Content(emptyList(), 0)
+            until { holder.state.value.comments is CommentReadState.Content }
+
+            // The read repository emits Loading for pending access metadata.
+            fake.detail("uid", "wish").value = WishDetailReadState.Loading
+            until { holder.state.value.detail == WishDetailReadState.Loading }
+            assertEquals(CommentReadState.Loading, holder.state.value.comments)
+            until { fake.commentActive.get() == 0 }
+
+            fake.detail("uid", "wish").value = content("wish")
+            until { fake.commentStarts.get() == 2 }
+            holder.clear()
+            until { fake.commentActive.get() == 0 }
+        } finally { scope.cancel() }
+    }
+
     @Test fun switchesIdentityRetriesAndIgnoresPreviousResults() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {

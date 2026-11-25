@@ -4,9 +4,21 @@ import com.example.buyorbye.data.feed.Wish
 import kotlinx.coroutines.flow.Flow
 
 /** Raw Firestore fields stay behind the gateway so mapping can be tested without Firebase. */
-data class WishReadDocument(val documentId: String, val fields: Map<String, Any?>)
-data class VoteReadDocument(val documentId: String, val fields: Map<String, Any?>)
-data class ReadSnapshot<T>(val value: T, val fromCache: Boolean)
+data class WishReadDocument(
+    val documentId: String,
+    val fields: Map<String, Any?>,
+    val hasPendingWrites: Boolean = false,
+)
+data class VoteReadDocument(
+    val documentId: String,
+    val fields: Map<String, Any?>,
+    val hasPendingWrites: Boolean = false,
+)
+data class ReadSnapshot<T>(
+    val value: T,
+    val fromCache: Boolean,
+    val hasPendingWrites: Boolean = false,
+)
 
 enum class WishReadStatus { Voting, Bought, NotBought }
 

@@ -3,10 +3,12 @@ package com.example.buyorbye.data.feed.read
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -97,6 +99,64 @@ class FirebaseWishReadRepositoryTest {
         assertTrue(content.items.isEmpty())
         assertEquals(0, content.rejectedDocumentCount)
         assertEquals(2, content.accessExcludedDocumentCount)
+    }
+
+    @Test fun pendingAccessChangesNeverGrantOrRetainConfirmedAccess() = runBlocking {
+        val fake = FakeGateway().apply {
+            server()
+            wishes.value = ReadSnapshot(listOf(wish(visibility = "FRIENDS")), false)
+            following.value = ReadSnapshot(setOf("author"), false, hasPendingWrites = true)
+        }
+        val repo = FirebaseWishReadRepository(fake)
+        assertEquals(WishFeedReadState.Loading, repo.observeFeed("viewer").drop(1).first())
+        fake.following.value = fake.following.value.copy(hasPendingWrites = false)
+        assertEquals(1, (repo.observeFeed("viewer").first { it is WishFeedReadState.Content } as WishFeedReadState.Content).items.size)
+        fake.hidden.value = ReadSnapshot(setOf("wish-1"), false, hasPendingWrites = true)
+        assertEquals(WishFeedReadState.Loading, repo.observeFeed("viewer").drop(1).first())
+        fake.hidden.value = fake.hidden.value.copy(hasPendingWrites = false)
+        assertTrue((repo.observeFeed("viewer").first { it is WishFeedReadState.Content } as WishFeedReadState.Content).items.isEmpty())
+    }
+
+    @Test fun unrelatedPendingDocumentsDoNotHideConfirmedFeedItems() = runBlocking {
+        val confirmed = wish("confirmed")
+        val pending = wish("pending").copy(hasPendingWrites = true)
+        val fake = FakeGateway().apply {
+            server()
+            wishes.value = ReadSnapshot(listOf(confirmed, pending), false, hasPendingWrites = true)
+            votes.value = ReadSnapshot(listOf(VoteReadDocument("elsewhere", mapOf("choice" to "BUY"),
+                hasPendingWrites = true)), false, hasPendingWrites = true)
+        }
+        val repo = FirebaseWishReadRepository(fake)
+        val content = repo.observeFeed("viewer").first { it is WishFeedReadState.Content } as WishFeedReadState.Content
+        assertEquals(listOf("confirmed"), content.items.map { it.wish.id })
+        fake.votes.value = ReadSnapshot(listOf(VoteReadDocument("confirmed", mapOf("choice" to "BUY"),
+            hasPendingWrites = true)), false, hasPendingWrites = true)
+        assertEquals(WishFeedReadState.Loading, repo.observeFeed("viewer").drop(1).first())
+        fake.wishes.value = ReadSnapshot(listOf(confirmed), false, hasPendingWrites = true)
+        fake.votes.value = ReadSnapshot(emptyList(), false)
+        assertEquals(WishFeedReadState.Loading, repo.observeFeed("viewer").drop(1).first())
+        fake.wishes.value = ReadSnapshot(listOf(pending), false, hasPendingWrites = true)
+        assertEquals(WishFeedReadState.Loading, repo.observeFeed("viewer").drop(1).first())
+    }
+
+    @Test fun metadataOnlyPendingTransitionRecoversOnTheSameSubscription() = runBlocking {
+        val fake = FakeGateway().apply {
+            server()
+            wishes.value = ReadSnapshot(listOf(wish()), false)
+        }
+        val states = Channel<WishFeedReadState>(Channel.UNLIMITED)
+        val job = launch {
+            FirebaseWishReadRepository(fake).observeFeed("viewer").collect { states.send(it) }
+        }
+        assertEquals(WishFeedReadState.Loading, withTimeout(2000) { states.receive() })
+        assertTrue(withTimeout(2000) { states.receive() } is WishFeedReadState.Content)
+        fake.wishes.value = ReadSnapshot(listOf(wish().copy(hasPendingWrites = true)), false,
+            hasPendingWrites = true)
+        assertEquals(WishFeedReadState.Loading, withTimeout(2000) { states.receive() })
+        fake.wishes.value = ReadSnapshot(listOf(wish()), false)
+        assertTrue(withTimeout(2000) { states.receive() } is WishFeedReadState.Content)
+        job.cancelAndJoin()
+        assertEquals(0, fake.active)
     }
 
     private class FakeGateway : WishReadGateway {

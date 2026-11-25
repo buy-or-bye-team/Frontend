@@ -27,9 +27,10 @@ class FirestoreWishReadGateway(
                 if (!sameUser(uid)) { close(IllegalStateException("Authentication changed")); return@addSnapshotListener }
                 if (error != null) { close(error); return@addSnapshotListener }
                 if (snapshot == null) { close(IllegalStateException("Missing Wish snapshot")); return@addSnapshotListener }
-                trySend(ReadSnapshot(
-                    snapshot.documents.map { WishReadDocument(it.id, it.data.orEmpty()) },
+                trySendSnapshotOrClose(ReadSnapshot(
+                    snapshot.documents.map { WishReadDocument(it.id, it.data.orEmpty(), it.metadata.hasPendingWrites()) },
                     snapshot.metadata.isFromCache,
+                    snapshot.metadata.hasPendingWrites(),
                 ))
             }
         awaitClose { registration.remove() }
@@ -42,9 +43,10 @@ class FirestoreWishReadGateway(
                 if (!sameUser(userId)) { close(IllegalStateException("Authentication changed")); return@addSnapshotListener }
                 if (error != null) { close(error); return@addSnapshotListener }
                 if (snapshot == null) { close(IllegalStateException("Missing vote snapshot")); return@addSnapshotListener }
-                trySend(ReadSnapshot(
-                    snapshot.documents.map { VoteReadDocument(it.id, it.data.orEmpty()) },
+                trySendSnapshotOrClose(ReadSnapshot(
+                    snapshot.documents.map { VoteReadDocument(it.id, it.data.orEmpty(), it.metadata.hasPendingWrites()) },
                     snapshot.metadata.isFromCache,
+                    snapshot.metadata.hasPendingWrites(),
                 ))
             }
         awaitClose { registration.remove() }
@@ -57,7 +59,8 @@ class FirestoreWishReadGateway(
                 if (!sameUser(userId)) { close(IllegalStateException("Authentication changed")); return@addSnapshotListener }
                 if (error != null) { close(error); return@addSnapshotListener }
                 if (snapshot == null) { close(IllegalStateException("Missing hidden snapshot")); return@addSnapshotListener }
-                trySend(ReadSnapshot(snapshot.documents.map { it.id }.toSet(), snapshot.metadata.isFromCache))
+                trySendSnapshotOrClose(ReadSnapshot(snapshot.documents.map { it.id }.toSet(),
+                    snapshot.metadata.isFromCache, snapshot.metadata.hasPendingWrites()))
             }
         awaitClose { registration.remove() }
     }
@@ -76,7 +79,8 @@ class FirestoreWishReadGateway(
                     else -> null
                 }
                 if (following == null) { close(IllegalStateException("Invalid following list")); return@addSnapshotListener }
-                trySend(ReadSnapshot(following, snapshot.metadata.isFromCache))
+                trySendSnapshotOrClose(ReadSnapshot(following, snapshot.metadata.isFromCache,
+                    snapshot.metadata.hasPendingWrites()))
             }
         awaitClose { registration.remove() }
     }
@@ -92,9 +96,11 @@ class FirestoreWishReadGateway(
                 if (!sameUser(uid)) { close(IllegalStateException("Authentication changed")); return@addSnapshotListener }
                 if (error != null) { close(error); return@addSnapshotListener }
                 if (snapshot == null) { close(IllegalStateException("Missing Wish snapshot")); return@addSnapshotListener }
-                trySend(ReadSnapshot(
-                    if (snapshot.exists()) WishReadDocument(snapshot.id, snapshot.data.orEmpty()) else null,
+                trySendSnapshotOrClose(ReadSnapshot(
+                    if (snapshot.exists()) WishReadDocument(snapshot.id, snapshot.data.orEmpty(),
+                        snapshot.metadata.hasPendingWrites()) else null,
                     snapshot.metadata.isFromCache,
+                    snapshot.metadata.hasPendingWrites(),
                 ))
             }
         awaitClose { registration.remove() }

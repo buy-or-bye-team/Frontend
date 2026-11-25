@@ -166,7 +166,7 @@ fun HomeFeedScreen(
     applySafeDrawing: Boolean = true,
     allowReadOnlyDetail: Boolean = false,
 ) {
-    require(if (readOnly) onNewWishClick == null && onVote == null && (allowReadOnlyDetail == (onWishClick != null))
+    require(if (readOnly) onVote == null && (allowReadOnlyDetail == (onWishClick != null))
         else onNewWishClick != null && onWishClick != null && onVote != null)
     val visibleWishes = if (readOnly) uiState.visibleWishes
         else uiState.visibleWishes.filterNot { it.id in wishInteractions.hiddenIds }
@@ -294,7 +294,7 @@ private fun HomeAppBar(onNewWishClick: (() -> Unit)?, readOnly: Boolean) {
         )
         Spacer(Modifier.weight(1f))
         Text(
-            text = if (readOnly) "Read only" else stringResource(R.string.home_new_wish),
+            text = if (readOnly && onNewWishClick == null) "Read only" else stringResource(R.string.home_new_wish),
             color = PinkAccent,
             style = TextStyle(
                 fontFamily = Inter,
@@ -303,7 +303,7 @@ private fun HomeAppBar(onNewWishClick: (() -> Unit)?, readOnly: Boolean) {
                 lineHeight = 18.sp,
             ),
             modifier = Modifier
-                .then(if (readOnly) Modifier else Modifier.clickable { onNewWishClick?.invoke() })
+                .then(if (onNewWishClick == null) Modifier else Modifier.clickable { onNewWishClick() })
                 .padding(horizontal = 4.dp, vertical = 8.dp)
                 .testTag("new_wish"),
         )

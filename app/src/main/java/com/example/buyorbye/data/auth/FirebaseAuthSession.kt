@@ -190,6 +190,44 @@ class FirebaseAuthSession(
         }
     }
 
+    /** Refreshes a confirmed profile from the server without undoing a completed Wish write. */
+    suspend fun refreshProfile(expectedUid: String): Result<UserDto> {
+        val ticket = generation.get()
+        return operationMutex.withLock {
+            val current = _state.value as? FirebaseSessionState.Authenticated
+            if (current?.profile?.uid != expectedUid || gateway.getCurrentUserId() != expectedUid ||
+                ticket != generation.get()) {
+                return@withLock Result.failure(IllegalStateException("Authentication changed."))
+            }
+            val loaded = try {
+                gateway.getCurrentUserProfile()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                return@withLock Result.failure(error)
+            }
+            if (ticket != generation.get() || gateway.getCurrentUserId() != expectedUid ||
+                (_state.value as? FirebaseSessionState.Authenticated)?.profile?.uid != expectedUid) {
+                return@withLock Result.failure(IllegalStateException("Authentication changed."))
+            }
+            loaded.fold(
+                onSuccess = { profile ->
+                    if (!isValidProfile(profile, expectedUid))
+                        Result.failure(IllegalStateException("Server profile is unavailable."))
+                    else {
+                        val verified = requireNotNull(profile)
+                        _state.value = FirebaseSessionState.Authenticated(verified)
+                        Result.success(verified)
+                    }
+                },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    Result.failure(error)
+                },
+            )
+        }
+    }
+
     private fun clearAuthentication(
         nextState: FirebaseSessionState,
         failureMessage: String = CLEANUP_FAILED,

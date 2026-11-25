@@ -27,8 +27,9 @@ class FirestoreCommentReadGateway(
                 if (authenticatedUserId != uid) { close(IllegalStateException("Authentication changed")); return@addSnapshotListener }
                 if (error != null) { close(error); return@addSnapshotListener }
                 if (snapshot == null) { close(IllegalStateException("Missing comment snapshot")); return@addSnapshotListener }
-                trySend(ReadSnapshot(snapshot.documents.map { CommentReadDocument(it.id, it.data.orEmpty()) },
-                    snapshot.metadata.isFromCache))
+                trySendSnapshotOrClose(ReadSnapshot(snapshot.documents.map {
+                    CommentReadDocument(it.id, it.data.orEmpty(), it.metadata.hasPendingWrites())
+                }, snapshot.metadata.isFromCache, snapshot.metadata.hasPendingWrites()))
             }
         awaitClose { registration.remove() }
     }

@@ -23,9 +23,18 @@ class FirebaseWishReadRepository(private val gateway: WishReadGateway) : WishFee
         val following = gateway.observeFollowingIds(userId).tag(WishReadSource.Following)
         return combine(wishes, votes, hidden, following) { w, v, h, f ->
             if (gateway.authenticatedUserId != userId) return@combine WishFeedReadState.Error(WishReadSource.Authentication)
-            if (w.fromCache || v.fromCache || h.fromCache || f.fromCache) return@combine WishFeedReadState.Loading
+            if (w.fromCache || v.fromCache || h.fromCache || f.fromCache ||
+                h.hasPendingWrites || f.hasPendingWrites ||
+                (w.hasPendingWrites && w.value.none { it.hasPendingWrites }) ||
+                (v.hasPendingWrites && v.value.none { it.hasPendingWrites })) {
+                return@combine WishFeedReadState.Loading
+            }
+            // Query metadata describes the whole result. Keep unrelated server-confirmed documents,
+            // but never present a locally changed Wish or vote as confirmed content.
+            val pendingVoteIds = v.value.filter { it.hasPendingWrites }.mapTo(mutableSetOf()) { it.documentId }
             val voteMap = mutableMapOf<String, com.example.buyorbye.data.feed.VoteChoice>()
             for (vote in v.value) {
+                if (vote.hasPendingWrites) continue
                 val choice = WishReadMapper.vote(vote, userId)
                     ?: return@combine WishFeedReadState.Error(WishReadSource.Votes)
                 voteMap[vote.documentId] = choice
@@ -33,6 +42,7 @@ class FirebaseWishReadRepository(private val gateway: WishReadGateway) : WishFee
             var rejected = 0
             var accessExcluded = 0
             val items = w.value.mapNotNull { document ->
+                if (document.hasPendingWrites || document.documentId in pendingVoteIds) return@mapNotNull null
                 val mapped = WishReadMapper.map(document, userId, voteMap[document.documentId])
                 if (mapped == null) {
                     rejected++
@@ -46,7 +56,10 @@ class FirebaseWishReadRepository(private val gateway: WishReadGateway) : WishFee
                         mapped.wish.id,
                     )) mapped else { accessExcluded++; null }
             }
-            WishFeedReadState.Content(items, rejected, accessExcluded)
+            if (items.isEmpty() && (w.hasPendingWrites || v.hasPendingWrites ||
+                    w.value.any { it.hasPendingWrites } || v.value.any { it.hasPendingWrites })) {
+                WishFeedReadState.Loading
+            } else WishFeedReadState.Content(items, rejected, accessExcluded)
         }.onStart { emit(WishFeedReadState.Loading) }
             .catch { failure ->
                 if (failure is CancellationException) throw failure

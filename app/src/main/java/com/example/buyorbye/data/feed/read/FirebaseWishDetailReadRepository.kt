@@ -36,10 +36,17 @@ class FirebaseWishDetailReadRepository(
         val following = wishGateway.observeFollowingIds(userId).tag(WishReadSource.Following)
         return combine(wish, votes, hidden, following) { w, v, h, f ->
             if (wishGateway.authenticatedUserId != userId) return@combine WishDetailReadState.Error(WishReadSource.Authentication)
-            if (w.fromCache || v.fromCache || h.fromCache || f.fromCache) return@combine WishDetailReadState.Loading
+            if (w.fromCache || v.fromCache || h.fromCache || f.fromCache ||
+                w.hasPendingWrites || w.value?.hasPendingWrites == true ||
+                h.hasPendingWrites || f.hasPendingWrites ||
+                (v.hasPendingWrites && v.value.none { it.hasPendingWrites }) ||
+                v.value.any { it.documentId == wishId && it.hasPendingWrites }) {
+                return@combine WishDetailReadState.Loading
+            }
             val document = w.value ?: return@combine WishDetailReadState.Missing
             val votesByWish = mutableMapOf<String, VoteChoice>()
             for (vote in v.value) {
+                if (vote.hasPendingWrites) continue
                 val choice = WishReadMapper.vote(vote, userId)
                     ?: return@combine WishDetailReadState.Error(WishReadSource.Votes)
                 votesByWish[vote.documentId] = choice
@@ -63,12 +70,19 @@ class FirebaseWishDetailReadRepository(
         return commentGateway.observeComments(wishId).map { snapshot ->
             if (wishGateway.authenticatedUserId != userId || commentGateway.authenticatedUserId != userId)
                 return@map CommentReadState.Error(WishReadSource.Authentication)
-            if (snapshot.fromCache) return@map CommentReadState.Loading
+            if (snapshot.fromCache ||
+                (snapshot.hasPendingWrites && snapshot.value.none { it.hasPendingWrites })) {
+                return@map CommentReadState.Loading
+            }
             var rejected = 0
             val items = snapshot.value.mapNotNull { raw ->
+                if (raw.hasPendingWrites) return@mapNotNull null
                 CommentReadMapper.map(raw, wishId, userId) ?: run { rejected++; null }
             }
-            CommentReadState.Content(items, rejected)
+            if (items.isEmpty() && (snapshot.hasPendingWrites ||
+                    snapshot.value.any { it.hasPendingWrites })) {
+                CommentReadState.Loading
+            } else CommentReadState.Content(items, rejected)
         }.onStart { emit(CommentReadState.Loading) }
             .catch { error ->
                 if (error is CancellationException) throw error

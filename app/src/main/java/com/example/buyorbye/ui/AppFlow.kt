@@ -1,7 +1,9 @@
 package com.example.buyorbye.ui
 
+import android.content.pm.ApplicationInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +15,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewModelScope
+import androidx.compose.ui.platform.LocalContext
 import com.example.buyorbye.data.auth.AuthExecutionMode
 import com.example.buyorbye.data.auth.AuthRepositoryProvider
 import com.example.buyorbye.data.auth.FirebaseAuthSession
@@ -22,6 +25,8 @@ import com.example.buyorbye.ui.auth.FirebaseSessionStatusScreen
 import com.example.buyorbye.ui.home.FirebaseHomeRoute
 import com.example.buyorbye.ui.home.FirebaseHomeViewModel
 import com.example.buyorbye.ui.detail.FirebaseDetailViewModel
+import com.example.buyorbye.data.feed.write.FirebaseWishWriteRepository
+import com.example.buyorbye.data.feed.write.FirebaseWishDeleteRepository
 import com.example.buyorbye.ui.login.LoginViewModel
 import com.example.buyorbye.ui.navigation.MainNavigation
 import com.example.buyorbye.ui.signup.SignUpViewModel
@@ -91,6 +96,13 @@ fun AppFlow(
     }
 
     if (sessionViewModel.firebaseSession != null) {
+        val application = LocalContext.current.applicationContext
+        val resolver = application.contentResolver
+        val isDebuggable = (application.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        val firebaseWriteRepository = remember(sessionViewModel) {
+            FirebaseWishWriteRepository.create(resolver, isDebuggable)
+        }
+        val firebaseDeleteRepository = remember(sessionViewModel) { FirebaseWishDeleteRepository() }
         LaunchedEffect(sessionViewModel) { sessionViewModel.initializeFirebaseSession() }
         val sessionState by sessionViewModel.firebaseSession.state.collectAsStateWithLifecycle()
         val firebaseHomeViewModel: FirebaseHomeViewModel = viewModel(factory = FirebaseHomeViewModel.Factory)
@@ -115,6 +127,13 @@ fun AppFlow(
                     profile = current.profile,
                     viewModel = firebaseHomeViewModel,
                     detailViewModel = firebaseDetailViewModel,
+                    writeRepository = firebaseWriteRepository,
+                    deleteRepository = firebaseDeleteRepository,
+                    isSessionActive = { uid ->
+                        (sessionViewModel.firebaseSession.state.value as? FirebaseSessionState.Authenticated)
+                            ?.profile?.uid == uid
+                    },
+                    onRefreshProfile = sessionViewModel.firebaseSession::refreshProfile,
                     onLogout = {
                         firebaseHomeViewModel.clear()
                         firebaseDetailViewModel.clear()

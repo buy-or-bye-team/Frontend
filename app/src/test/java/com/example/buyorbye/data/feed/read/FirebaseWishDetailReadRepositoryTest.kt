@@ -2,6 +2,7 @@ package com.example.buyorbye.data.feed.read
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
@@ -81,6 +82,63 @@ class FirebaseWishDetailReadRepositoryTest {
         assertEquals(CommentReadState.Error(WishReadSource.Comments), withTimeout(2000) {
             repo.observeComments("viewer", "wish-1").first { it is CommentReadState.Error }
         })
+    }
+
+    @Test fun pendingWishAndAccessMetadataKeepDetailUnconfirmed() = runBlocking {
+        val fake = Wishes()
+        server(fake)
+        val repo = FirebaseWishDetailReadRepository(fake, Comments())
+        fake.wish.value = ReadSnapshot(wish("FRIENDS").copy(hasPendingWrites = true), false,
+            hasPendingWrites = true)
+        assertEquals(WishDetailReadState.Loading, repo.observeDetail("viewer", "wish-1").drop(1).first())
+        fake.wish.value = ReadSnapshot(wish("FRIENDS"), false)
+        assertEquals(WishDetailReadState.Restricted, repo.observeDetail("viewer", "wish-1")
+            .first { it != WishDetailReadState.Loading })
+        fake.following.value = ReadSnapshot(setOf("author"), false, hasPendingWrites = true)
+        assertEquals(WishDetailReadState.Loading, repo.observeDetail("viewer", "wish-1").drop(1).first())
+        fake.following.value = fake.following.value.copy(hasPendingWrites = false)
+        assertTrue(repo.observeDetail("viewer", "wish-1").first { it is WishDetailReadState.Content }
+            is WishDetailReadState.Content)
+        fake.hidden.value = ReadSnapshot(setOf("wish-1"), false, hasPendingWrites = true)
+        assertEquals(WishDetailReadState.Loading, repo.observeDetail("viewer", "wish-1").drop(1).first())
+        fake.hidden.value = fake.hidden.value.copy(hasPendingWrites = false)
+        assertEquals(WishDetailReadState.Restricted, repo.observeDetail("viewer", "wish-1")
+            .first { it != WishDetailReadState.Loading })
+    }
+
+    @Test fun unrelatedPendingVoteDoesNotBlockDetailButOwnPendingVoteDoes() = runBlocking {
+        val fake = Wishes()
+        server(fake)
+        val repo = FirebaseWishDetailReadRepository(fake, Comments())
+        fake.votes.value = ReadSnapshot(listOf(VoteReadDocument("other", mapOf("choice" to "BUY"),
+            hasPendingWrites = true)), false, hasPendingWrites = true)
+        assertTrue(repo.observeDetail("viewer", "wish-1").first { it is WishDetailReadState.Content }
+            is WishDetailReadState.Content)
+        fake.votes.value = ReadSnapshot(listOf(VoteReadDocument("wish-1", mapOf("choice" to "BUY"),
+            hasPendingWrites = true)), false, hasPendingWrites = true)
+        assertEquals(WishDetailReadState.Loading, repo.observeDetail("viewer", "wish-1").first())
+        fake.votes.value = ReadSnapshot(emptyList(), false)
+        assertTrue(repo.observeDetail("viewer", "wish-1").first { it is WishDetailReadState.Content }
+            is WishDetailReadState.Content)
+    }
+
+    @Test fun pendingCommentIsExcludedUntilMetadataConfirmsIt() = runBlocking {
+        val fake = Wishes()
+        val comments = Comments()
+        val repo = FirebaseWishDetailReadRepository(fake, comments)
+        val confirmed = CommentReadDocument("confirmed", mapOf("content" to "One", "createdAt" to 1L))
+        val pending = CommentReadDocument("pending", mapOf("content" to "Two", "createdAt" to 2L),
+            hasPendingWrites = true)
+        comments.data.value = ReadSnapshot(listOf(confirmed, pending), false, hasPendingWrites = true)
+        val first = repo.observeComments("viewer", "wish-1").first { it is CommentReadState.Content } as CommentReadState.Content
+        assertEquals(listOf("confirmed"), first.items.map { it.comment.id })
+        comments.data.value = ReadSnapshot(listOf(confirmed, pending.copy(hasPendingWrites = false)), false)
+        val second = repo.observeComments("viewer", "wish-1").first { it is CommentReadState.Content } as CommentReadState.Content
+        assertEquals(2, second.items.size)
+        comments.data.value = ReadSnapshot(listOf(confirmed), false, hasPendingWrites = true)
+        assertEquals(CommentReadState.Loading, repo.observeComments("viewer", "wish-1").drop(1).first())
+        comments.data.value = ReadSnapshot(listOf(pending), false, hasPendingWrites = true)
+        assertEquals(CommentReadState.Loading, repo.observeComments("viewer", "wish-1").drop(1).first())
     }
 
     private class Wishes : WishReadGateway {

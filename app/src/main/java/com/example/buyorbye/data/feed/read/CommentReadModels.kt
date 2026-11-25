@@ -5,7 +5,11 @@ import com.example.buyorbye.data.feed.WishComment
 import java.math.BigDecimal
 import kotlinx.coroutines.flow.Flow
 
-data class CommentReadDocument(val documentId: String, val fields: Map<String, Any?>)
+data class CommentReadDocument(
+    val documentId: String,
+    val fields: Map<String, Any?>,
+    val hasPendingWrites: Boolean = false,
+)
 data class CommentReadItem(
     val comment: WishComment,
     val authorUserId: String?,

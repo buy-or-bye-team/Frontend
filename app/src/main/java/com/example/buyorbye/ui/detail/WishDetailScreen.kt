@@ -380,7 +380,7 @@ private fun WishDetailAppBar(onBack: () -> Unit) {
     }
 }
 
-/** Firebase-only presentation. It shares the existing Detail primitives but exposes no write callback. */
+/** Firebase-only presentation. Only author deletion is enabled; other actions remain read-only. */
 @Composable
 fun FirebaseWishDetailContent(
     item: WishReadItem,
@@ -388,6 +388,9 @@ fun FirebaseWishDetailContent(
     onBack: () -> Unit,
     onLogout: () -> Unit,
     onRetryComments: () -> Unit,
+    onDeleteWish: (() -> Unit)? = null,
+    deleteEnabled: Boolean = false,
+    deleteMessage: String? = null,
 ) {
     val wish = item.wish
     val listState = rememberLazyListState()
@@ -396,11 +399,17 @@ fun FirebaseWishDetailContent(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Box(Modifier.weight(1f)) { WishDetailAppBar(onBack) }
+            if (onDeleteWish != null) {
+                Button(onClick = onDeleteWish, enabled = deleteEnabled,
+                    modifier = Modifier.testTag("firebase_wish_delete")) { Text("Delete") }
+            }
             Button(onClick = onLogout) { Text("Log out") }
         }
         Text("Read only · Voting, liking, and commenting are unavailable.",
             color = DetailSecondaryText, fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        if (deleteMessage != null) Text(deleteMessage, color = DetailSecondaryText,
+            fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag("firebase_detail_body"),
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item(key = "product") {
