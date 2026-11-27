@@ -165,8 +165,20 @@ fun HomeFeedScreen(
     onRetry: (() -> Unit)? = null,
     applySafeDrawing: Boolean = true,
     allowReadOnlyDetail: Boolean = false,
+    allowVoteInReadOnly: Boolean = false,
+    voteEnabledByWishId: Map<String, Boolean> = emptyMap(),
+    voteMessagesByWishId: Map<String, String?> = emptyMap(),
+    allowLikeInReadOnly: Boolean = false,
+    likeEnabledByWishId: Map<String, Boolean> = emptyMap(),
+    likeMessagesByWishId: Map<String, String?> = emptyMap(),
+    serverFollowingIds: Set<String>? = null,
+    serverUserId: String? = null,
+    onServerFollowClick: ((String) -> Unit)? = null,
+    followEnabledByWishId: Map<String, Boolean> = emptyMap(),
+    followMessagesByWishId: Map<String, String?> = emptyMap(),
 ) {
-    require(if (readOnly) onVote == null && (allowReadOnlyDetail == (onWishClick != null))
+    require(if (readOnly) (onVote == null || allowVoteInReadOnly) &&
+        (allowReadOnlyDetail == (onWishClick != null))
         else onNewWishClick != null && onWishClick != null && onVote != null)
     val visibleWishes = if (readOnly) uiState.visibleWishes
         else uiState.visibleWishes.filterNot { it.id in wishInteractions.hiddenIds }
@@ -253,11 +265,15 @@ fun HomeFeedScreen(
                         onClick = { onWishClick?.invoke(wish.id) },
                         onAuthorClick = onAuthorClick,
                         onVote = { choice -> onVote?.invoke(wish.id, choice) },
-                        isFollowing = wish.authorUserId?.let(followState::isFollowing) == true,
+                        isFollowing = wish.authorUserId?.let { authorId ->
+                            if (readOnly) authorId in (serverFollowingIds ?: emptySet())
+                            else followState.isFollowing(authorId) } == true,
                         isLiked = wish.id in wishInteractions.likedIds,
                         likeCount = wishInteractions.likeCount(wish.id),
                         menuExpanded = openMenuWishId == wish.id,
-                        onFollowToggle = { wish.authorUserId?.let(followState::toggle) },
+                        onFollowToggle = { wish.authorUserId?.let { authorId ->
+                            if (readOnly) onServerFollowClick?.invoke(authorId)
+                            else followState.toggle(authorId) } },
                         onMenuClick = { onMenuClick(wish.id) },
                         onMenuDismiss = onMenuDismiss,
                         onLikeClick = { onLikeClick(wish.id) },
@@ -266,6 +282,15 @@ fun HomeFeedScreen(
                         readOnly = readOnly,
                         readMetadata = readMetadataByWishId[wish.id],
                         allowReadOnlyDetail = allowReadOnlyDetail,
+                        voteEnabled = if (readOnly) voteEnabledByWishId[wish.id] == true else true,
+                        voteMessage = if (readOnly) voteMessagesByWishId[wish.id] else null,
+                        allowLikeInReadOnly = allowLikeInReadOnly,
+                        likeEnabled = if (readOnly) likeEnabledByWishId[wish.id] == true else true,
+                        likeMessage = if (readOnly) likeMessagesByWishId[wish.id] else null,
+                        allowFollowInReadOnly = readOnly && serverFollowingIds != null &&
+                            onServerFollowClick != null && wish.authorUserId != serverUserId,
+                        followEnabled = if (readOnly) followEnabledByWishId[wish.id] == true else true,
+                        followMessage = if (readOnly) followMessagesByWishId[wish.id] else null,
                     )
                 }
             }

@@ -82,7 +82,8 @@ class FirebaseWishDetailReadRepository(
             if (items.isEmpty() && (snapshot.hasPendingWrites ||
                     snapshot.value.any { it.hasPendingWrites })) {
                 CommentReadState.Loading
-            } else CommentReadState.Content(items, rejected)
+            } else CommentReadState.Content(items, rejected,
+                snapshot.hasPendingWrites || snapshot.value.any { it.hasPendingWrites })
         }.onStart { emit(CommentReadState.Loading) }
             .catch { error ->
                 if (error is CancellationException) throw error

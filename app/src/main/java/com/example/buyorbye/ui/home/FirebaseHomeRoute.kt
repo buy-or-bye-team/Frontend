@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.buyorbye.data.feed.write.WishWriteRepository
@@ -35,6 +36,12 @@ import com.example.buyorbye.data.feed.write.WishDeleteRepository
 import com.example.buyorbye.data.model.UserDto
 import com.example.buyorbye.ui.detail.FirebaseDetailRoute
 import com.example.buyorbye.ui.detail.FirebaseDetailViewModel
+import com.example.buyorbye.ui.vote.FirebaseVoteViewModel
+import com.example.buyorbye.ui.comment.FirebaseCommentViewModel
+import com.example.buyorbye.ui.like.FirebaseLikeViewModel
+import com.example.buyorbye.ui.follow.FirebaseFollowViewModel
+import com.example.buyorbye.ui.friends.FirebaseFriendsViewModel
+import com.example.buyorbye.ui.friends.FirebaseFriendsRoute
 import com.example.buyorbye.ui.home.HomeFeedUiState
 import com.example.buyorbye.ui.newwish.FirebaseNewWishRoute
 import com.example.buyorbye.ui.newwish.FirebaseNewWishViewModel
@@ -47,6 +54,11 @@ fun FirebaseHomeRoute(
     profile: UserDto,
     viewModel: FirebaseHomeViewModel,
     detailViewModel: FirebaseDetailViewModel,
+    voteViewModel: FirebaseVoteViewModel,
+    commentViewModel: FirebaseCommentViewModel,
+    likeViewModel: FirebaseLikeViewModel,
+    followViewModel: FirebaseFollowViewModel,
+    friendsViewModel: FirebaseFriendsViewModel,
     writeRepository: WishWriteRepository,
     deleteRepository: WishDeleteRepository,
     isSessionActive: (String) -> Boolean,
@@ -54,9 +66,27 @@ fun FirebaseHomeRoute(
     onLogout: () -> Unit,
 ) {
     val observed by viewModel.uiState.collectAsStateWithLifecycle()
-    LaunchedEffect(profile.uid) { viewModel.bind(profile.uid) }
+    var showingFriends by rememberSaveable(profile.uid) { mutableStateOf(false) }
+    LaunchedEffect(profile.uid, showingFriends) {
+        if (showingFriends) viewModel.pause() else viewModel.resume(profile.uid)
+    }
+    LaunchedEffect(profile.uid) { voteViewModel.bind(profile.uid) }
+    LaunchedEffect(profile.uid) { likeViewModel.bind(profile.uid) }
+    LaunchedEffect(profile.uid) { followViewModel.bind(profile.uid) }
+    val voteState by voteViewModel.state.collectAsStateWithLifecycle()
+    val likeState by likeViewModel.state.collectAsStateWithLifecycle()
+    val followState by followViewModel.state.collectAsStateWithLifecycle()
     // The old UID's Content cannot be drawn during the frame before bind runs.
     val state = if (observed.uid == profile.uid) observed else FirebaseHomeUiState(uid = profile.uid)
+    LaunchedEffect(profile.uid, state.allItems, voteState.wishes) {
+        state.allItems.forEach { voteViewModel.acknowledgeRead(profile.uid, it.wish) }
+    }
+    LaunchedEffect(profile.uid, state.allItems, likeState.wishes) {
+        state.allItems.forEach { likeViewModel.acknowledgeRead(profile.uid, it) }
+    }
+    LaunchedEffect(profile.uid, state.followingIds, followState.targets) {
+        state.followingIds?.let { followViewModel.acknowledgeRead(profile.uid, it) }
+    }
     var sortVisible by rememberSaveable(profile.uid) { mutableStateOf(false) }
     var creatingWish by rememberSaveable(profile.uid) { mutableStateOf(false) }
     var selectedWishId by rememberSaveable(profile.uid) { mutableStateOf<String?>(null) }
@@ -93,11 +123,23 @@ fun FirebaseHomeRoute(
             })
         return
     }
+    if (showingFriends) {
+        FirebaseFriendsRoute(profile.uid, friendsViewModel, followViewModel,
+            isSessionActive = isSessionActive,
+            onBack = { friendsViewModel.clear(); showingFriends = false },
+            onLogout = { friendsViewModel.clear(); showingFriends = false; onLogout() })
+        return
+    }
     if (selectedWishId != null) {
         val wishId = requireNotNull(selectedWishId)
         Box(Modifier.fillMaxSize()) {
             key(wishId) {
                 FirebaseDetailRoute(profile.uid, wishId, detailViewModel,
+                    voteViewModel = voteViewModel,
+                    commentViewModel = commentViewModel,
+                    likeViewModel = likeViewModel,
+                    voterNickname = profile.nickname,
+                    voterProfileUrl = profile.profileImageUrl,
                     onBack = onBackFromDetail,
                     deleteRepository = deleteRepository,
                     isSessionActive = isSessionActive,
@@ -128,7 +170,9 @@ fun FirebaseHomeRoute(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Firebase feed · ${profile.nickname}")
+                Text("Firebase feed · ${profile.nickname}", modifier = Modifier.weight(1f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Button(onClick = { showingFriends = true }) { Text("Friends") }
                 Button(onClick = { newWishViewModel.invalidate(); detailViewModel.clear(); onLogout() }) { Text("Log out") }
             }
             HomeFeedScreen(
@@ -143,9 +187,42 @@ fun FirebaseHomeRoute(
                 onScopeSelected = viewModel::onScopeSelected,
                 onCategorySelected = viewModel::onCategorySelected,
                 onSortClick = { sortVisible = true },
-                onVote = null,
+                onVote = { wishId, choice ->
+                    state.allItems.firstOrNull { it.wish.id == wishId }?.let { item ->
+                        if (isSessionActive(profile.uid)) voteViewModel.submit(profile.uid,
+                            item.wish, choice, nickname = profile.nickname,
+                            profileUrl = profile.profileImageUrl)
+                    }
+                },
+                onLikeClick = { wishId ->
+                    state.allItems.firstOrNull { it.wish.id == wishId }?.let { item ->
+                        if (isSessionActive(profile.uid)) likeViewModel.toggle(profile.uid, item)
+                    }
+                },
+                serverFollowingIds = state.followingIds,
+                serverUserId = profile.uid,
+                onServerFollowClick = { targetId ->
+                    if (isSessionActive(profile.uid)) followViewModel.toggle(profile.uid,
+                        targetId, state.followingIds?.let { targetId in it })
+                },
+                followEnabledByWishId = state.allItems.associate { item -> item.wish.id to
+                    (isSessionActive(profile.uid) && followViewModel.canToggle(profile.uid,
+                        item.wish.authorUserId.orEmpty(),
+                        state.followingIds?.let { item.wish.authorUserId in it })) },
+                followMessagesByWishId = state.allItems.associate { item -> item.wish.id to
+                    (if (followState.userId == profile.uid)
+                        followState.forTarget(item.wish.authorUserId.orEmpty()).message else null) },
                 modifier = Modifier.weight(1f),
                 readOnly = true,
+                allowVoteInReadOnly = true,
+                voteEnabledByWishId = state.allItems.associate { it.wish.id to
+                    (isSessionActive(profile.uid) && voteViewModel.canVote(profile.uid, it.wish)) },
+                voteMessagesByWishId = voteState.wishes.mapValues { it.value.message },
+                allowLikeInReadOnly = true,
+                likeEnabledByWishId = state.allItems.associate { it.wish.id to
+                    (isSessionActive(profile.uid) && likeViewModel.canToggle(profile.uid, it)) },
+                likeMessagesByWishId = if (likeState.userId == profile.uid)
+                    likeState.wishes.mapValues { it.value.message } else emptyMap(),
                 readMetadataByWishId = state.allItems.associate { it.wish.id to it.metadata },
                 readDisplay = state.display,
                 rejectedDocumentCount = state.rejectedDocumentCount,

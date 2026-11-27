@@ -100,6 +100,14 @@ internal fun WishCard(
     readOnly: Boolean = false,
     readMetadata: WishReadMetadata? = null,
     allowReadOnlyDetail: Boolean = false,
+    voteEnabled: Boolean = !readOnly,
+    voteMessage: String? = null,
+    allowLikeInReadOnly: Boolean = false,
+    likeEnabled: Boolean = false,
+    likeMessage: String? = null,
+    allowFollowInReadOnly: Boolean = false,
+    followEnabled: Boolean = false,
+    followMessage: String? = null,
 ) {
     val colors = unifiedCardColors()
     val percentages = wish.votePercentages()
@@ -130,7 +138,10 @@ internal fun WishCard(
             onReportClick = onReportClick,
             readOnly = readOnly,
             authorProfileUrl = readMetadata?.authorProfileUrl,
+            allowFollowInReadOnly = allowFollowInReadOnly,
+            followEnabled = followEnabled,
         )
+        if (readOnly) followMessage?.let { Text(it, color = CardSecondaryText) }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -164,7 +175,13 @@ internal fun WishCard(
                     onError = { if (readOnly) imageFailed = true },
                 )
             }
-            if (readOnly) {
+            if (readOnly && allowLikeInReadOnly && readMetadata?.isLiked != null &&
+                readMetadata.likeCount != null) {
+                WishLikeButton(wish.title, readMetadata.isLiked, readMetadata.likeCount,
+                    onLikeClick, "wish_like_${wish.id}",
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                    enabled = likeEnabled)
+            } else if (readOnly) {
                 Text(
                     text = readMetadata?.likeCount?.let { count ->
                         if (readMetadata.isLiked == true) "Liked · $count" else "Likes · $count"
@@ -185,6 +202,7 @@ internal fun WishCard(
                 )
             }
         }
+        if (readOnly) likeMessage?.let { Text(it, color = CardSecondaryText) }
 
         WishDetails(wish = wish, referenceTime = referenceTime, colors = colors,
             readOnly = readOnly, readMetadata = readMetadata)
@@ -225,7 +243,7 @@ internal fun WishCard(
                 containerColor = buyPresentation.containerColor,
                 contentColor = buyPresentation.contentColor,
                 onClick = { onVote(VoteChoice.Buy) },
-                enabled = !readOnly,
+                enabled = voteEnabled,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("vote_buy_${wish.id}"),
@@ -236,12 +254,13 @@ internal fun WishCard(
                 containerColor = byePresentation.containerColor,
                 contentColor = byePresentation.contentColor,
                 onClick = { onVote(VoteChoice.Bye) },
-                enabled = !readOnly,
+                enabled = voteEnabled,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("vote_bye_${wish.id}"),
             )
         }
+        if (voteMessage != null) Text(voteMessage, color = CardSecondaryText)
     }
 }
 
@@ -260,6 +279,8 @@ private fun WishCardHeader(
     onReportClick: () -> Unit,
     readOnly: Boolean,
     authorProfileUrl: String?,
+    allowFollowInReadOnly: Boolean = false,
+    followEnabled: Boolean = false,
 ) {
     val authorModifier = wish.authorUserId?.takeUnless { readOnly }?.let { userId ->
         Modifier.clickable(role = Role.Button) { onAuthorClick(userId) }
@@ -306,14 +327,16 @@ private fun WishCardHeader(
             modifier = Modifier.weight(1f).then(authorModifier)
                 .testTag("wish_author_name_${wish.id}"),
         )
-        if (!readOnly && wish.authorUserId != null && wish.authorUserId != "mock-user-me") {
+        if ((!readOnly || allowFollowInReadOnly) && wish.authorUserId != null &&
+            (readOnly || wish.authorUserId != "mock-user-me")) {
             Text(
                 text = if (isFollowing) "Following" else "Follow",
                 color = if (isFollowing) CardText else Color.White,
                 style = cardLabelStyle(),
                 modifier = Modifier
                     .background(if (isFollowing) ImagePlaceholder else CardText, RoundedCornerShape(8.dp))
-                    .clickable(role = Role.Button, onClick = onFollowToggle)
+                    .clickable(enabled = !readOnly || followEnabled,
+                        role = Role.Button, onClick = onFollowToggle)
                     .padding(horizontal = 12.dp, vertical = 6.dp)
                     .testTag("wish_follow_${wish.id}"),
             )

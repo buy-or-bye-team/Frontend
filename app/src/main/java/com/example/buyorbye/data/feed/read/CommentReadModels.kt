@@ -20,7 +20,11 @@ data class CommentReadItem(
 
 sealed interface CommentReadState {
     data object Loading : CommentReadState
-    data class Content(val items: List<CommentReadItem>, val rejectedDocumentCount: Int) : CommentReadState
+    data class Content(
+        val items: List<CommentReadItem>,
+        val rejectedDocumentCount: Int,
+        val hasPendingWrites: Boolean = false,
+    ) : CommentReadState
     data class Error(val source: WishReadSource) : CommentReadState
 }
 

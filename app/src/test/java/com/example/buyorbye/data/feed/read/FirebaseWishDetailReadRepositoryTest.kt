@@ -42,6 +42,10 @@ class FirebaseWishDetailReadRepositoryTest {
         fake.following.value = ReadSnapshot(setOf("author"), false)
         assertTrue(repo.observeDetail("viewer", "wish-1")
             .first { it is WishDetailReadState.Content } is WishDetailReadState.Content)
+        fake.following.value = ReadSnapshot(emptySet(), false)
+        assertEquals(WishDetailReadState.Restricted, repo.observeDetail("viewer", "wish-1")
+            .first { it != WishDetailReadState.Loading })
+        fake.following.value = ReadSnapshot(setOf("author"), false)
         fake.hidden.value = ReadSnapshot(setOf("wish-1"), false)
         assertEquals(WishDetailReadState.Restricted, repo.observeDetail("viewer", "wish-1")
             .first { it != WishDetailReadState.Loading })
@@ -132,9 +136,11 @@ class FirebaseWishDetailReadRepositoryTest {
         comments.data.value = ReadSnapshot(listOf(confirmed, pending), false, hasPendingWrites = true)
         val first = repo.observeComments("viewer", "wish-1").first { it is CommentReadState.Content } as CommentReadState.Content
         assertEquals(listOf("confirmed"), first.items.map { it.comment.id })
+        assertTrue(first.hasPendingWrites)
         comments.data.value = ReadSnapshot(listOf(confirmed, pending.copy(hasPendingWrites = false)), false)
         val second = repo.observeComments("viewer", "wish-1").first { it is CommentReadState.Content } as CommentReadState.Content
         assertEquals(2, second.items.size)
+        assertFalse(second.hasPendingWrites)
         comments.data.value = ReadSnapshot(listOf(confirmed), false, hasPendingWrites = true)
         assertEquals(CommentReadState.Loading, repo.observeComments("viewer", "wish-1").drop(1).first())
         comments.data.value = ReadSnapshot(listOf(pending), false, hasPendingWrites = true)

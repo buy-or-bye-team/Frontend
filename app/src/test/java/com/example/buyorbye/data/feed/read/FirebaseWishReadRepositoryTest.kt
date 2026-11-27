@@ -53,10 +53,15 @@ class FirebaseWishReadRepositoryTest {
         assertTrue((states.last() as WishFeedReadState.Content).items.isEmpty())
         fake.following.value = ReadSnapshot(setOf("author"), false)
         withTimeout(2000) { while ((states.last() as? WishFeedReadState.Content)?.items?.size != 1) delay(10) }
+        assertEquals(setOf("author"), (states.last() as WishFeedReadState.Content).followingIds)
         fake.votes.value = ReadSnapshot(listOf(VoteReadDocument("wish-1", mapOf("choice" to "BYE"))), false)
         withTimeout(2000) { while ((states.last() as? WishFeedReadState.Content)?.items?.firstOrNull()?.wish?.localVote?.name != "Bye") delay(10) }
         fake.hidden.value = ReadSnapshot(setOf("wish-1"), false)
         withTimeout(2000) { while ((states.last() as? WishFeedReadState.Content)?.items?.isNotEmpty() != false) delay(10) }
+        fake.hidden.value = ReadSnapshot(emptySet(), false)
+        fake.following.value = ReadSnapshot(emptySet(), false)
+        withTimeout(2000) { while ((states.last() as? WishFeedReadState.Content)?.followingIds?.isEmpty() != true) delay(10) }
+        assertTrue((states.last() as WishFeedReadState.Content).items.isEmpty())
         assertEquals(4, fake.active)
         job.cancelAndJoin()
         assertEquals(0, fake.active)

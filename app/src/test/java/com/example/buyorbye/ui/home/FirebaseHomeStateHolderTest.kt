@@ -79,6 +79,13 @@ class FirebaseHomeStateHolderTest {
             until { holder.state.value.visibleItems.map { it.wish.id } == listOf("new") }
             holder.bind("uid-a")
             assertEquals(1, fake.starts)
+            holder.pause()
+            until { fake.active == 0 }
+            assertEquals(FeedCategoryFilter.Beauty, holder.state.value.selectedCategory)
+            assertEquals(FeedScope.Friends, holder.state.value.selectedScope)
+            holder.resume("uid-a")
+            until { fake.starts == 2 }
+            assertEquals(FeedSortOption.PriceHighToLow, holder.state.value.selectedSort)
         } finally { scope.cancel() }
     }
 

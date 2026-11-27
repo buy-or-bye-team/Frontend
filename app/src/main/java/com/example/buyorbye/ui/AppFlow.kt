@@ -27,6 +27,15 @@ import com.example.buyorbye.ui.home.FirebaseHomeViewModel
 import com.example.buyorbye.ui.detail.FirebaseDetailViewModel
 import com.example.buyorbye.data.feed.write.FirebaseWishWriteRepository
 import com.example.buyorbye.data.feed.write.FirebaseWishDeleteRepository
+import com.example.buyorbye.data.feed.vote.FirebaseVoteWriteRepository
+import com.example.buyorbye.data.feed.comment.FirebaseCommentWriteRepository
+import com.example.buyorbye.data.feed.like.FirebaseLikeWriteRepository
+import com.example.buyorbye.data.social.follow.FirebaseFollowWriteRepository
+import com.example.buyorbye.ui.vote.FirebaseVoteViewModel
+import com.example.buyorbye.ui.comment.FirebaseCommentViewModel
+import com.example.buyorbye.ui.like.FirebaseLikeViewModel
+import com.example.buyorbye.ui.follow.FirebaseFollowViewModel
+import com.example.buyorbye.ui.friends.FirebaseFriendsViewModel
 import com.example.buyorbye.ui.login.LoginViewModel
 import com.example.buyorbye.ui.navigation.MainNavigation
 import com.example.buyorbye.ui.signup.SignUpViewModel
@@ -103,14 +112,35 @@ fun AppFlow(
             FirebaseWishWriteRepository.create(resolver, isDebuggable)
         }
         val firebaseDeleteRepository = remember(sessionViewModel) { FirebaseWishDeleteRepository() }
+        val firebaseVoteRepository = remember(sessionViewModel) { FirebaseVoteWriteRepository() }
+        val firebaseCommentRepository = remember(sessionViewModel) { FirebaseCommentWriteRepository() }
+        val firebaseLikeRepository = remember(sessionViewModel) { FirebaseLikeWriteRepository() }
+        val firebaseFollowRepository = remember(sessionViewModel) { FirebaseFollowWriteRepository() }
         LaunchedEffect(sessionViewModel) { sessionViewModel.initializeFirebaseSession() }
         val sessionState by sessionViewModel.firebaseSession.state.collectAsStateWithLifecycle()
         val firebaseHomeViewModel: FirebaseHomeViewModel = viewModel(factory = FirebaseHomeViewModel.Factory)
         val firebaseDetailViewModel: FirebaseDetailViewModel = viewModel(factory = FirebaseDetailViewModel.Factory)
+        val firebaseVoteViewModel: FirebaseVoteViewModel = viewModel(
+            factory = FirebaseVoteViewModel.factory(firebaseVoteRepository) { uid ->
+                sessionViewModel.firebaseSession.refreshProfile(uid).map { Unit }
+            })
+        val firebaseCommentViewModel: FirebaseCommentViewModel = viewModel(
+            factory = FirebaseCommentViewModel.factory(firebaseCommentRepository))
+        val firebaseLikeViewModel: FirebaseLikeViewModel = viewModel(
+            factory = FirebaseLikeViewModel.factory(firebaseLikeRepository))
+        val firebaseFollowViewModel: FirebaseFollowViewModel = viewModel(
+            factory = FirebaseFollowViewModel.factory(firebaseFollowRepository))
+        val firebaseFriendsViewModel: FirebaseFriendsViewModel = viewModel(
+            factory = FirebaseFriendsViewModel.Factory)
         LaunchedEffect(sessionState) {
             if (sessionState !is FirebaseSessionState.Authenticated) {
                 firebaseHomeViewModel.clear()
                 firebaseDetailViewModel.clear()
+                firebaseVoteViewModel.clear()
+                firebaseCommentViewModel.clear()
+                firebaseLikeViewModel.clear()
+                firebaseFollowViewModel.clear()
+                firebaseFriendsViewModel.clear()
             }
         }
 
@@ -127,6 +157,11 @@ fun AppFlow(
                     profile = current.profile,
                     viewModel = firebaseHomeViewModel,
                     detailViewModel = firebaseDetailViewModel,
+                    voteViewModel = firebaseVoteViewModel,
+                    commentViewModel = firebaseCommentViewModel,
+                    likeViewModel = firebaseLikeViewModel,
+                    followViewModel = firebaseFollowViewModel,
+                    friendsViewModel = firebaseFriendsViewModel,
                     writeRepository = firebaseWriteRepository,
                     deleteRepository = firebaseDeleteRepository,
                     isSessionActive = { uid ->
@@ -137,6 +172,11 @@ fun AppFlow(
                     onLogout = {
                         firebaseHomeViewModel.clear()
                         firebaseDetailViewModel.clear()
+                        firebaseVoteViewModel.clear()
+                        firebaseCommentViewModel.clear()
+                        firebaseLikeViewModel.clear()
+                        firebaseFollowViewModel.clear()
+                        firebaseFriendsViewModel.clear()
                         loginViewModel.resetForLogout()
                         sessionViewModel.onLogout()
                     },

@@ -45,6 +45,8 @@ sealed interface WishFeedReadState {
         val rejectedDocumentCount: Int,
         /** Valid mapped wishes omitted by visibility, following, or hidden policy. */
         val accessExcludedDocumentCount: Int = 0,
+        /** Server-confirmed viewer relationship used by the same access decision. */
+        val followingIds: Set<String> = emptySet(),
     ) : WishFeedReadState
     data class Error(val source: WishReadSource) : WishFeedReadState
 }

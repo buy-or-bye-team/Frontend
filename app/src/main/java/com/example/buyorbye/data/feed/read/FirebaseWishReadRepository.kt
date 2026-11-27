@@ -59,7 +59,7 @@ class FirebaseWishReadRepository(private val gateway: WishReadGateway) : WishFee
             if (items.isEmpty() && (w.hasPendingWrites || v.hasPendingWrites ||
                     w.value.any { it.hasPendingWrites } || v.value.any { it.hasPendingWrites })) {
                 WishFeedReadState.Loading
-            } else WishFeedReadState.Content(items, rejected, accessExcluded)
+            } else WishFeedReadState.Content(items, rejected, accessExcluded, f.value)
         }.onStart { emit(WishFeedReadState.Loading) }
             .catch { failure ->
                 if (failure is CancellationException) throw failure

@@ -5,7 +5,7 @@ data class FriendUser(
     val nickname: String,
     val followsMe: Boolean,
     val initiallyFollowing: Boolean,
-    val wishesCount: Int,
+    val wishesCount: Int?,
 )
 
 object FriendsMockData {

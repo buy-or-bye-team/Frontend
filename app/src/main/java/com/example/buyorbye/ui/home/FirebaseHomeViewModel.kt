@@ -37,6 +37,7 @@ data class FirebaseHomeUiState(
     val allItems: List<WishReadItem> get() = (feed as? WishFeedReadState.Content)?.items.orEmpty()
     val rejectedDocumentCount: Int get() = (feed as? WishFeedReadState.Content)?.rejectedDocumentCount ?: 0
     val accessExcludedDocumentCount: Int get() = (feed as? WishFeedReadState.Content)?.accessExcludedDocumentCount ?: 0
+    val followingIds: Set<String>? get() = (feed as? WishFeedReadState.Content)?.followingIds
     val visibleItems: List<WishReadItem> get() {
         val filtered = allItems.filter { it.wish.scope == selectedScope && selectedCategory.matches(it.wish.category) }
         val byId = filtered.associateBy { it.wish.id }
@@ -76,6 +77,20 @@ class FirebaseHomeStateHolder(
     fun retry() {
         val uid = _state.value.uid ?: return
         start(uid, resetFilters = false)
+    }
+
+    /** Stop the feed listener while Friends owns the relationship listener; keep filters. */
+    fun pause() {
+        generation++
+        subscription?.cancel()
+        timeout?.cancel()
+        subscription = null
+        timeout = null
+        _state.update { it.copy(feed = WishFeedReadState.Loading) }
+    }
+
+    fun resume(uid: String) {
+        if (_state.value.uid == uid) start(uid, resetFilters = false) else bind(uid)
     }
 
     fun clear() {
@@ -141,6 +156,8 @@ class FirebaseHomeViewModel(
     val uiState = holder.state
     fun bind(uid: String) = holder.bind(uid)
     fun retry() = holder.retry()
+    fun pause() = holder.pause()
+    fun resume(uid: String) = holder.resume(uid)
     fun clear() = holder.clear()
     fun onScopeSelected(value: FeedScope) = holder.onScopeSelected(value)
     fun onCategorySelected(value: FeedCategoryFilter) = holder.onCategorySelected(value)

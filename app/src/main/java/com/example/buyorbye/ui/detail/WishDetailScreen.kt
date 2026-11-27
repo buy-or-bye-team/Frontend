@@ -41,6 +41,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -108,6 +109,9 @@ import com.example.buyorbye.data.feed.read.CommentReadState
 import com.example.buyorbye.data.feed.read.WishReadItem
 import com.example.buyorbye.data.feed.read.WishReadMetadata
 import com.example.buyorbye.ui.home.formatReadPrice
+import com.example.buyorbye.ui.vote.FirebaseVoteWishState
+import com.example.buyorbye.ui.vote.FirebaseVotePhase
+import com.example.buyorbye.ui.comment.FirebaseCommentUiState
 import com.example.buyorbye.ui.components.VotedChip
 import com.example.buyorbye.ui.components.WishLikeButton
 import com.example.buyorbye.ui.components.WishEngagementMeta
@@ -380,7 +384,7 @@ private fun WishDetailAppBar(onBack: () -> Unit) {
     }
 }
 
-/** Firebase-only presentation. Only author deletion is enabled; other actions remain read-only. */
+/** Firebase Detail keeps the hardened read list as the only displayed comment source. */
 @Composable
 fun FirebaseWishDetailContent(
     item: WishReadItem,
@@ -391,11 +395,53 @@ fun FirebaseWishDetailContent(
     onDeleteWish: (() -> Unit)? = null,
     deleteEnabled: Boolean = false,
     deleteMessage: String? = null,
+    voteState: FirebaseVoteWishState = FirebaseVoteWishState(),
+    voteEnabled: Boolean = false,
+    onVote: (VoteChoice, String) -> Unit = { _, _ -> },
+    onVoteReadConfirmed: () -> Unit = {},
+    commentState: FirebaseCommentUiState = FirebaseCommentUiState(),
+    commentEnabled: Boolean = false,
+    onCommentDraftChange: (String) -> Unit = {},
+    onCommentSubmit: () -> Boolean = { false },
+    onCommentStartEdit: (WishComment) -> Unit = {},
+    onCommentCancelEdit: () -> Unit = {},
+    onCommentDelete: (WishComment) -> Unit = {},
+    onCommentUndo: () -> Unit = {},
+    onCommentUndoExpired: () -> Unit = {},
+    logoutEnabled: Boolean = true,
+    likeEnabled: Boolean = false,
+    likeMessage: String? = null,
+    onLike: () -> Unit = {},
 ) {
     val wish = item.wish
+    val snackbarHostState = remember { SnackbarHostState() }
+    val inputFocusRequester = remember { FocusRequester() }
+    var lastShownDelete by remember(wish.id) { mutableStateOf(0) }
+    val deletedMessage = stringResource(R.string.comment_deleted_message)
+    val undoAction = stringResource(R.string.undo_action)
+    LaunchedEffect(commentState.deleteSequence, commentState.undoSnapshot?.commentId) {
+        if (commentState.undoSnapshot != null && commentState.deleteSequence > lastShownDelete) {
+            lastShownDelete = commentState.deleteSequence
+            val result = snackbarHostState.showSnackbar(deletedMessage, undoAction,
+                duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) onCommentUndo()
+            else onCommentUndoExpired()
+        }
+    }
+    var voteCommentDraft by rememberSaveable(wish.id) { mutableStateOf("") }
+    var lastCompletedVote by remember(wish.id) { mutableStateOf(voteState.completedSequence) }
+    LaunchedEffect(voteState.completedSequence, wish.localVote) {
+        if (voteState.completedSequence > lastCompletedVote) {
+            voteCommentDraft = ""
+            lastCompletedVote = voteState.completedSequence
+        }
+        if (voteState.phase == FirebaseVotePhase.Success) onVoteReadConfirmed()
+    }
     val listState = rememberLazyListState()
-    Column(Modifier.fillMaxSize().background(Color.White)
-        .windowInsetsPadding(WindowInsets.safeDrawing)) {
+    Box(Modifier.fillMaxSize().background(Color.White)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(
+            WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
+    Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Box(Modifier.weight(1f)) { WishDetailAppBar(onBack) }
@@ -403,18 +449,22 @@ fun FirebaseWishDetailContent(
                 Button(onClick = onDeleteWish, enabled = deleteEnabled,
                     modifier = Modifier.testTag("firebase_wish_delete")) { Text("Delete") }
             }
-            Button(onClick = onLogout) { Text("Log out") }
+            Button(onClick = onLogout, enabled = logoutEnabled) { Text("Log out") }
         }
-        Text("Read only · Voting, liking, and commenting are unavailable.",
+        Text("Like this Wish, comment below, or add one with your vote.",
             color = DetailSecondaryText, fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         if (deleteMessage != null) Text(deleteMessage, color = DetailSecondaryText,
             fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag("firebase_detail_body"),
+        likeMessage?.let { Text(it, color = DetailSecondaryText,
+            fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()
+            .testTag("firebase_detail_body"),
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item(key = "product") {
                 ProductImage(wish, item.metadata.isLiked == true, item.metadata.likeCount ?: 0,
-                    onLikeClick = {}, readOnly = true, readMetadata = item.metadata)
+                    onLikeClick = onLike, readOnly = true, readMetadata = item.metadata,
+                    allowLikeInReadOnly = true, likeEnabled = likeEnabled)
             }
             item(key = "owner") { OwnerAndCategoryRow(wish, item.metadata.authorProfileUrl) }
             item(key = "wish_info") { WishInformation(wish, readOnly = true) }
@@ -425,6 +475,25 @@ fun FirebaseWishDetailContent(
             }
             item(key = "deadline") { DeadlineBanner(wish.endsAt, Instant.now()) }
             item(key = "vote_results") { VoteResultSection(wish) }
+            item(key = "vote_actions") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = voteCommentDraft,
+                        onValueChange = { voteCommentDraft = it },
+                        label = { Text("Optional comment with your vote") },
+                        supportingText = { Text("Tap Buy or Bye to submit both in one transaction.") },
+                        enabled = voteEnabled,
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth().testTag("firebase_vote_comment"),
+                    )
+                    VoteActionButtons(selectedVote = wish.localVote,
+                        onVote = { onVote(it, voteCommentDraft) }, enabled = voteEnabled)
+                    if (voteState.phase == FirebaseVotePhase.Submitting)
+                        Text("Submitting vote...", color = DetailSecondaryText)
+                    voteState.message?.let { Text(it, color = DetailSecondaryText,
+                        modifier = Modifier.testTag("firebase_vote_status")) }
+                }
+            }
             if (item.metadata.status != null || item.metadata.aiCommentSummary != null) item(key = "metadata") {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     item.metadata.status?.let { Text("Status: ${it.name}", color = DetailSecondaryText) }
@@ -437,6 +506,10 @@ fun FirebaseWishDetailContent(
                 Text(stringResource(R.string.detail_comments_title, wish.commentCount),
                     color = DetailText, style = detailSectionTitleStyle())
             }
+            commentState.message?.let { message -> item(key = "comment_status") {
+                Text(message, color = DetailSecondaryText,
+                    modifier = Modifier.testTag("firebase_comment_status"))
+            } }
             when (comments) {
                 CommentReadState.Loading -> item(key = "comments_loading") {
                     Text("Checking comments on the server...", color = DetailSecondaryText)
@@ -457,7 +530,10 @@ fun FirebaseWishDetailContent(
                     }
                     items(comments.items, key = { it.comment.id }) { readComment ->
                         Column {
-                            CommentItem(readComment.comment, onEdit = {}, onDelete = {}, readOnly = true,
+                            CommentItem(readComment.comment,
+                                onEdit = { onCommentStartEdit(readComment.comment) },
+                                onDelete = { onCommentDelete(readComment.comment) },
+                                readOnly = !commentEnabled,
                                 authorProfileUrl = readComment.authorProfileUrl)
                             val postedAt = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.US)
                                 .withZone(ZoneId.systemDefault())
@@ -469,6 +545,22 @@ fun FirebaseWishDetailContent(
                 }
             }
         }
+        CommentInputBar(
+            value = commentState.draft,
+            onValueChange = onCommentDraftChange,
+            onSubmit = onCommentSubmit,
+            submitEnabled = commentEnabled && commentState.draft.trim().isNotEmpty() &&
+                (commentState.editingCommentId == null ||
+                    commentState.draft.trim() != commentState.draftBeforeEdit.trim()),
+            isEditing = commentState.editingCommentId != null,
+            onCancelEditing = onCommentCancelEdit,
+            focusRequester = inputFocusRequester,
+            modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars
+                .union(WindowInsets.ime).only(WindowInsetsSides.Bottom)),
+        )
+    }
+    SnackbarHost(snackbarHostState,
+        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp))
     }
 }
 
@@ -533,7 +625,8 @@ private fun WishDetailBody(
 
 @Composable
 private fun ProductImage(wish: Wish, isLiked: Boolean, likeCount: Int, onLikeClick: () -> Unit,
-                         readOnly: Boolean = false, readMetadata: WishReadMetadata? = null) {
+                         readOnly: Boolean = false, readMetadata: WishReadMetadata? = null,
+                         allowLikeInReadOnly: Boolean = false, likeEnabled: Boolean = false) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -567,7 +660,13 @@ private fun ProductImage(wish: Wish, isLiked: Boolean, likeCount: Int, onLikeCli
                 onError = { if (readOnly) imageFailed = true },
             )
         }
-        if (readOnly) {
+        if (readOnly && allowLikeInReadOnly && readMetadata?.isLiked != null &&
+            readMetadata.likeCount != null) {
+            WishLikeButton(wish.title, readMetadata.isLiked, readMetadata.likeCount,
+                onLikeClick, "detail_like_${wish.id}",
+                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                enabled = likeEnabled)
+        } else if (readOnly) {
             Text(
                 readMetadata?.likeCount?.let { count ->
                     if (readMetadata.isLiked == true) "Liked · $count" else "Likes · $count"
@@ -840,6 +939,7 @@ private fun VoteResultBar(
 private fun VoteActionButtons(
     selectedVote: VoteChoice?,
     onVote: (VoteChoice) -> Unit,
+    enabled: Boolean = true,
 ) {
     val buyPresentation = voteButtonPresentation(VoteChoice.Buy, selectedVote)
     val byePresentation = voteButtonPresentation(VoteChoice.Bye, selectedVote)
@@ -853,6 +953,7 @@ private fun VoteActionButtons(
             contentColor = buyPresentation.contentColor,
             selected = buyPresentation.selected,
             onClick = { onVote(VoteChoice.Buy) },
+            enabled = enabled,
             modifier = Modifier
                 .weight(1f)
                 .testTag("detail_vote_buy"),
@@ -863,6 +964,7 @@ private fun VoteActionButtons(
             contentColor = byePresentation.contentColor,
             selected = byePresentation.selected,
             onClick = { onVote(VoteChoice.Bye) },
+            enabled = enabled,
             modifier = Modifier
                 .weight(1f)
                 .testTag("detail_vote_bye"),
@@ -877,10 +979,12 @@ private fun DetailVoteButton(
     contentColor: Color,
     selected: Boolean,
     onClick: () -> Unit,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier
             .height(47.dp)
             .semantics { this.selected = selected },

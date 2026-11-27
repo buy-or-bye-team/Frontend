@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -27,6 +28,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,6 +70,16 @@ private val Pink = Color(0xFFFF008C)
 enum class FriendsTab { Following, Followers }
 private enum class BottomItem { Home, Friends, Alerts, My }
 
+internal fun filteredFriendUsers(users: List<FriendUser>, tab: FriendsTab,
+    followingIds: Set<String>, searchQuery: String): List<FriendUser> {
+    val query = searchQuery.trim().removePrefix("@").lowercase(Locale.ROOT)
+    return users.filter { user ->
+        if (tab == FriendsTab.Following) user.id in followingIds else user.followsMe
+    }.filter { user ->
+        user.nickname.removePrefix("@").lowercase(Locale.ROOT).contains(query)
+    }
+}
+
 @Composable
 fun FriendsScreen(
     users: List<FriendUser>,
@@ -77,6 +89,15 @@ fun FriendsScreen(
     showBottomNavigation: Boolean = true,
     requestedTab: FriendsTab? = null,
     onRequestedTabHandled: () -> Unit = {},
+    serverFollowingIds: Set<String>? = null,
+    serverFollowerCount: Int? = null,
+    onServerFollowClick: ((String) -> Unit)? = null,
+    followEnabledByUserId: Map<String, Boolean> = emptyMap(),
+    followMessagesByUserId: Map<String, String?> = emptyMap(),
+    statusMessage: String? = null,
+    onRetry: (() -> Unit)? = null,
+    allowUserClick: Boolean = true,
+    applySafeDrawing: Boolean = true,
 ) {
     var selectedTabName by rememberSaveable { mutableStateOf(FriendsTab.Following.name) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -87,22 +108,18 @@ fun FriendsScreen(
         }
     }
     val state = followState ?: rememberFollowState(users.filter { it.initiallyFollowing }.map { it.id }.toSet())
-    val followingIds = state.followingIds
+    val followingIds = serverFollowingIds ?: state.followingIds
     val selectedTab = requestedTab ?: FriendsTab.valueOf(selectedTabName)
-    val followerCount = users.count { it.followsMe }
+    val followerCount = serverFollowerCount ?: users.count { it.followsMe }
     val query = searchQuery.trim().removePrefix("@").lowercase(Locale.ROOT)
-    val tabUsers = users.filter { user ->
-        if (selectedTab == FriendsTab.Following) user.id in followingIds else user.followsMe
-    }
-    val visibleUsers = tabUsers.filter { user ->
-        user.nickname.removePrefix("@").lowercase(Locale.ROOT).contains(query)
-    }
+    val visibleUsers = filteredFriendUsers(users, selectedTab, followingIds, searchQuery)
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(Color.White)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .then(if (applySafeDrawing) Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+                else Modifier)
             .imePadding()
             .testTag("friends_screen"),
     ) {
@@ -150,13 +167,19 @@ fun FriendsScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
+            statusMessage?.let { message ->
+                Text(message, color = Secondary, style = friendStyle(13, FontWeight.Normal))
+                if (onRetry != null) Button(onClick = onRetry) { Text("Retry") }
+                Spacer(Modifier.height(12.dp))
+            }
             if (visibleUsers.isEmpty()) {
                 val message = when {
+                    statusMessage != null -> null
                     query.isNotEmpty() -> "No users found"
                     selectedTab == FriendsTab.Following -> "Not following anyone yet"
                     else -> "No followers yet"
                 }
-                Box(Modifier.fillMaxWidth().padding(top = 28.dp), contentAlignment = Alignment.Center) {
+                if (message != null) Box(Modifier.fillMaxWidth().padding(top = 28.dp), contentAlignment = Alignment.Center) {
                     Text(message, color = Muted, style = friendStyle(14, FontWeight.Normal))
                 }
             } else {
@@ -164,8 +187,12 @@ fun FriendsScreen(
                     FriendRow(
                         user = user,
                         isFollowing = user.id in followingIds,
-                        onUserClick = { onUserClick(user.id) },
-                        onFollowClick = { state.toggle(user.id) },
+                        onUserClick = { if (allowUserClick) onUserClick(user.id) },
+                        onFollowClick = { if (onServerFollowClick != null) onServerFollowClick(user.id)
+                            else state.toggle(user.id) },
+                        followEnabled = onServerFollowClick == null || followEnabledByUserId[user.id] == true,
+                        userClickEnabled = allowUserClick,
+                        followMessage = followMessagesByUserId[user.id],
                     )
                     if (index < visibleUsers.lastIndex) Spacer(Modifier.height(12.dp))
                 }
@@ -182,14 +209,17 @@ private fun FriendRow(
     isFollowing: Boolean,
     onUserClick: () -> Unit,
     onFollowClick: () -> Unit,
+    followEnabled: Boolean = true,
+    userClickEnabled: Boolean = true,
+    followMessage: String? = null,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(56.dp).testTag("friend_row_${user.id}"),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("friend_row_${user.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier.size(44.dp).background(SearchBackground, CircleShape)
-                .clickable(role = Role.Button, onClick = onUserClick)
+                .clickable(enabled = userClickEnabled, role = Role.Button, onClick = onUserClick)
                 .testTag("friend_avatar_${user.id}"),
             contentAlignment = Alignment.Center,
         ) {
@@ -202,16 +232,18 @@ private fun FriendRow(
         }
         Spacer(Modifier.width(12.dp))
         Column(
-            Modifier.weight(1f).clickable(role = Role.Button, onClick = onUserClick)
+            Modifier.weight(1f).clickable(enabled = userClickEnabled, role = Role.Button, onClick = onUserClick)
                 .testTag("friend_identity_${user.id}"),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(user.nickname, color = Primary, style = friendStyle(14, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${user.wishesCount} wishes", color = Muted, style = friendStyle(11, FontWeight.Normal))
+            Text(user.wishesCount?.let { "$it wishes" } ?: "Wishes unavailable",
+                color = Muted, style = friendStyle(11, FontWeight.Normal))
+            followMessage?.let { Text(it, color = Muted, style = friendStyle(10, FontWeight.Normal)) }
         }
         Box(
             modifier = Modifier.width(87.dp).height(40.dp)
-                .clickable(role = Role.Button, onClick = onFollowClick)
+                .clickable(enabled = followEnabled, role = Role.Button, onClick = onFollowClick)
                 .testTag("friend_follow_${user.id}"),
             contentAlignment = Alignment.Center,
         ) {
