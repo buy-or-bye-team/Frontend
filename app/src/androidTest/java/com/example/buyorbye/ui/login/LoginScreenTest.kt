@@ -39,6 +39,30 @@ class LoginScreenTest {
     val composeRule = createComposeRule()
 
     @Test
+    fun signedInHomeTitleKeepsNicknameWithoutBackendBranding() {
+        composeRule.setContent {
+            com.example.buyorbye.ui.home.SignedInHomeTitle("qa_front1")
+        }
+        composeRule.onNodeWithText("Home · qa_front1").assertIsDisplayed()
+        composeRule.onNodeWithText("Firebase feed · qa_front1").assertDoesNotExist()
+    }
+
+    @Test
+    fun demonstrationHidesUnconnectedGoogleActionAndKeepsEmailLogin() {
+        composeRule.setContent {
+            LoginScreen(
+                uiState = LoginUiState(),
+                onEmailChange = {}, onPasswordChange = {},
+                onPasswordVisibilityChange = {}, onLoginClick = {},
+                onSignUpClick = {}, onGoogleLoginClick = {},
+                showGoogleLogin = false,
+            )
+        }
+        composeRule.onNodeWithText("Continue with Google").assertDoesNotExist()
+        composeRule.onNodeWithText("Login").assertIsDisplayed()
+    }
+
+    @Test
     fun inputsVisibilityAndCallbacksWork() {
         var state by mutableStateOf(LoginUiState())
         var loginClicks = 0

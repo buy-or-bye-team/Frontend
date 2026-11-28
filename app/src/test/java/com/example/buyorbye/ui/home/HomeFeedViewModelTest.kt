@@ -23,6 +23,36 @@ class HomeFeedViewModelTest {
     )
 
     @Test
+    fun allMockCountsFollowActualRowsAndCreatedPhotosAndBalanceSurviveVotes() {
+        val comments = MockCommentRepository()
+        val model = HomeFeedViewModel(MockFeedRepository(clock), comments)
+        fun verify() {
+            model.uiState.value.allWishes.forEach { wish ->
+                assertEquals(comments.getVisibleComments(wish.id).size, wish.commentCount)
+            }
+        }
+        verify()
+        assertEquals(200, model.uiState.value.pointBalance)
+        val wish = model.onWishCreate(CreateWishRequest("me", FeedScope.Public,
+            com.example.buyorbye.data.feed.WishCategory.Other, "Photos", 100, "USD",
+            "description", listOf("content://one", "content://two"), null))
+        assertEquals(listOf("content://one", "content://two"), wish.photoUriStrings)
+        assertEquals(170, model.uiState.value.pointBalance)
+        model.onCommentSubmit(wish.id, "hello")
+        verify()
+        val row = comments.getVisibleComments(wish.id).single()
+        model.onCommentEdit(wish.id, row.id, "edited")
+        verify()
+        val snapshot = model.onCommentDelete(wish.id, row.id)!!
+        verify()
+        assertTrue(model.onCommentUndoDelete(snapshot))
+        assertFalse(model.onCommentUndoDelete(snapshot))
+        model.onVote(MockFeedRepository.AIRPODS_ID, VoteChoice.Bye)
+        verify()
+        assertEquals(170, model.uiState.value.pointBalance)
+    }
+
+    @Test
     fun initialAllShowsEveryoneAndFollowedFollowersWishesAndActualCount() {
         val viewModel = HomeFeedViewModel(MockFeedRepository(clock))
         val state = viewModel.uiState.value
@@ -128,15 +158,15 @@ class HomeFeedViewModelTest {
             .visibleCommentsByWishId[MockFeedRepository.AIRPODS_ID]
             .orEmpty()
 
-        assertEquals(13, airPods.commentCount)
-        assertEquals(6, keyboard.commentCount)
+        assertEquals(3, airPods.commentCount)
+        assertEquals(0, keyboard.commentCount)
         assertEquals(3, visibleComments.size)
         assertEquals("me", visibleComments.last().authorNickname)
         assertEquals("A useful mock comment.", visibleComments.last().content)
 
         viewModel.onVote(MockFeedRepository.AIRPODS_ID, VoteChoice.Bye)
         assertEquals(
-            13,
+            3,
             viewModel.uiState.value.allWishes
                 .first { it.id == MockFeedRepository.AIRPODS_ID }
                 .commentCount,
@@ -161,7 +191,7 @@ class HomeFeedViewModelTest {
             viewModel.uiState.value.visibleCommentsByWishId[owned.wishId].orEmpty().last().content,
         )
         assertEquals(
-            13,
+            3,
             viewModel.uiState.value.allWishes.first { it.id == owned.wishId }.commentCount,
         )
         assertFalse(viewModel.onCommentEdit(owned.wishId, owned.id, "   "))
@@ -179,9 +209,9 @@ class HomeFeedViewModelTest {
         assertEquals(null, viewModel.onCommentDelete("missing", owned.id))
 
         val finalState = viewModel.uiState.value
-        assertEquals(12, finalState.allWishes.first { it.id == owned.wishId }.commentCount)
+        assertEquals(2, finalState.allWishes.first { it.id == owned.wishId }.commentCount)
         assertEquals(
-            6,
+            0,
             finalState.allWishes
                 .first { it.id == MockFeedRepository.MECHANICAL_KEYBOARD_ID }
                 .commentCount,
@@ -191,7 +221,7 @@ class HomeFeedViewModelTest {
         assertTrue(viewModel.onCommentUndoDelete(deleted))
         assertFalse(viewModel.onCommentUndoDelete(deleted))
         val restoredState = viewModel.uiState.value
-        assertEquals(13, restoredState.allWishes.first { it.id == owned.wishId }.commentCount)
+        assertEquals(3, restoredState.allWishes.first { it.id == owned.wishId }.commentCount)
         assertEquals(
             deleted.comment,
             restoredState.visibleCommentsByWishId[owned.wishId].orEmpty().last(),

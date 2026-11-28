@@ -165,13 +165,18 @@ fun MainNavigation(
             composable(MainTab.My.route) {
                 BackHandler(enabled = currentRoute == MainTab.My.route) { selectTab(MainTab.Home) }
                 MyPageScreen(
-                    data = MyPageMockData.sample.copy(followingCount = followState.followingIds.size,
+                    data = MyPageMockData.sample.copy(balance = "${homeState.pointBalance} P", followingCount = followState.followingIds.size,
                         votes = MyPageMockData.sample.votes.mapNotNull { row ->
                             homeState.allWishes.find { it.id == row.feedWishId }?.let { row.copy(isAccessible = viewerFeed.canRead(it)) }
                         },
-                        wishes = MyPageMockData.sample.wishes.filter { row -> readable.any { it.id == row.feedWishId } } +
+                        wishes = MyPageMockData.sample.wishes.mapNotNull { row ->
+                                readable.firstOrNull { it.id == row.feedWishId }?.let { wish ->
+                                    row.copy(summary = row.summary.substringBefore(" · ") + " · ${wish.commentCount} comments",
+                                        imageUri = wish.photoUriStrings.firstOrNull())
+                                }
+                            } +
                             readable.filter { it.authorUserId == com.example.buyorbye.ui.home.MockViewerId }.map {
-                                com.example.buyorbye.ui.my.MyPageWish(it.id, it.id, it.title, it.purchaseStatus.name)
+                                com.example.buyorbye.ui.my.MyPageWish(it.id, it.id, it.title, it.purchaseStatus.name, it.photoUriStrings.firstOrNull())
                             }),
                     showBottomNavigation = false,
                     onPointsClick = { navController.navigate(PointsRoute) },
@@ -292,7 +297,11 @@ fun MainNavigation(
                 val data = UserProfileMockData.forUserId(userId)
                 if (data != null) {
                     UserProfileScreen(
-                        data = data,
+                        data = data.copy(wishes = data.wishes.map { row ->
+                            readable.firstOrNull { it.id == row.feedWishId }?.let { wish ->
+                                row.copy(summary = row.summary.substringBefore(" · ") + " · ${wish.commentCount} comments")
+                            } ?: row
+                        }),
                         isFollowing = followState.isFollowing(userId),
                         onFollowToggle = followState::toggle,
                         onBack = { navController.popBackStack() },
@@ -303,7 +312,8 @@ fun MainNavigation(
                 }
             }
             composable(PointsRoute) {
-                PointsScreen(PointsMockData.sample, onBack = { navController.popBackStack() })
+                LaunchedEffect(Unit) { homeViewModel.updateClock() }
+                PointsScreen(homeState.points.toUi(homeViewModel.uiState.value.referenceTime, java.time.ZoneId.systemDefault()), onBack = { navController.popBackStack() })
             }
             composable(
                 route = ReviewRoute,
@@ -314,13 +324,15 @@ fun MainNavigation(
                 val owned = homeState.allWishes.find { it.id == myWishId && it.authorUserId == com.example.buyorbye.ui.home.MockViewerId }
                 if (owned != null) {
                     PurchaseReviewScreen(com.example.buyorbye.ui.review.PurchaseReviewProduct(owned.title,
-                        "Buy ${owned.buyVotes} · Bye ${owned.byeVotes}"), onBack = { navController.popBackStack() },
+                        "Buy ${owned.buyVotes} · Bye ${owned.byeVotes}", owned.photoUriStrings.firstOrNull()), onBack = { navController.popBackStack() },
                         initial = homeViewModel.review(owned.id), onSubmit = {
                             homeViewModel.saveReview(owned.id, it)
                             navController.popBackStack()
                         })
                 } else if (product != null) {
-                    PurchaseReviewScreen(product, onBack = { navController.popBackStack() })
+                    PurchaseReviewScreen(product.copy(imageUri = readable.firstOrNull { wish ->
+                        MyPageMockData.sample.wishes.any { it.id == myWishId && it.feedWishId == wish.id }
+                    }?.photoUriStrings?.firstOrNull()), onBack = { navController.popBackStack() })
                 } else {
                     LaunchedEffect(myWishId) {
                         navController.popBackStack()

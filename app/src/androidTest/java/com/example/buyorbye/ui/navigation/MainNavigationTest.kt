@@ -68,9 +68,17 @@ class MainNavigationTest {
         composeRule.onNodeWithTag("detail_back").performClick()
         composeRule.onNodeWithTag("wish_feed").assertDoesNotExist()
         composeRule.onNodeWithTag("my_tab_Votes").assertIsSelected()
-        composeRule.onNodeWithTag("my_vote_row_my-vote-headphones").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("My vote: Bye · Locked").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_vote_row_my-vote-vacuum").performScrollTo().performClick()
+        composeRule.onNodeWithText("Budget robot vacuum").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_back").performClick()
         composeRule.onNodeWithTag("my_tab_Votes").assertIsSelected()
+        tab("Friends")
+        composeRule.onNodeWithTag("friend_follow_joon").performScrollTo().performClick()
+        tab("My")
+        composeRule.onNodeWithTag("my_tab_Votes").performScrollTo().performClick()
+        composeRule.onNodeWithTag("my_vote_row_my-vote-vacuum").performScrollTo().performClick()
+        composeRule.onNodeWithText("My vote: Bye · Locked").assertIsDisplayed()
+        composeRule.onNodeWithText("Wish details").assertDoesNotExist()
     }
 
     @Test

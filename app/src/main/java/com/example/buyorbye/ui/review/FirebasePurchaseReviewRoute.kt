@@ -55,7 +55,7 @@ internal fun FirebasePurchaseReviewRoute(uid: String, id: String, sessionActive:
         val wish = read.item.wish
         drafts.SaveableStateProvider(attempt) {
             PurchaseReviewScreen(
-                product = PurchaseReviewProduct(wish.title, "Buy ${wish.buyVotes} · Bye ${wish.byeVotes}"),
+                product = PurchaseReviewProduct(wish.title, "Buy ${wish.buyVotes} · Bye ${wish.byeVotes}", wish.photoUriStrings.firstOrNull()),
                 initial = read.existing, onBack = leave,
                 message = when (action) {
                     is ReviewAction.Failed -> action.message

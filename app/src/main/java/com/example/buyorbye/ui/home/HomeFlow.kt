@@ -58,6 +58,7 @@ fun HomeFlow(
         NewWishRoute(
             onBack = { isCreatingWish = false },
             onCreateWish = viewModel::onWishCreate,
+            pointBalance = uiState.pointBalance,
             onWishCreated = { wishId ->
                 selectedWishId = wishId
                 isCreatingWish = false

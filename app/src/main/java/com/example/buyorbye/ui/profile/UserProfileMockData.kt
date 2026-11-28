@@ -18,14 +18,16 @@ object UserProfileMockData {
         wishes = listOf(
             UserProfileWishUiData(
                 id = "profile-airpods",
+                feedWishId = com.example.buyorbye.data.feed.MockFeedRepository.AIRPODS_ID,
                 name = "AirPods Pro (2nd gen)",
-                summary = "Buy 62% · 12 comments",
+                summary = "Buy 62% · 2 comments",
                 isVoted = false,
             ),
             UserProfileWishUiData(
                 id = "profile-vacuum",
+                feedWishId = com.example.buyorbye.data.feed.MockFeedRepository.ROBOT_VACUUM_ID,
                 name = "Budget robot vacuum",
-                summary = "Bye 65% · 8 comments",
+                summary = "Bye 65% · 0 comments",
                 isVoted = true,
             ),
         ),

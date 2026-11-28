@@ -197,12 +197,7 @@ private fun ProductSummary(product: PurchaseReviewProduct) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier.size(56.dp).background(ImageBackground, RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("IMG", color = Secondary, style = reviewStyle(12, FontWeight.Medium))
-        }
+        com.example.buyorbye.ui.my.WishImage(product.imageUri, Modifier.size(56.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(product.name, color = Primary, style = reviewStyle(14, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(product.result, color = Secondary, style = reviewStyle(12, FontWeight.Normal))

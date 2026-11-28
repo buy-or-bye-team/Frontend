@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -45,17 +48,22 @@ internal val listPink = Color(0xFFFF008C)
 
 @Composable
 internal fun WishThumbnail(wish: Wish, size: Dp, faded: Boolean = false) {
-    Box(
-        Modifier.size(size).clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFFE5E7EB)).alpha(if (faded) 0.6f else 1f),
-        contentAlignment = Alignment.Center,
-    ) {
-        val photo = wish.photoUriStrings.firstOrNull()
-        if (photo == null) {
-            Text("IMG", color = listMuted, style = listText(10))
+    WishImage(wish.photoUriStrings.firstOrNull().takeIf { wish.isAccessible }, Modifier.size(size)
+        .alpha(if (faded) 0.6f else 1f))
+}
+
+@Composable
+internal fun WishImage(uri: String?, modifier: Modifier = Modifier) {
+    var failed by androidx.compose.runtime.remember(uri) { androidx.compose.runtime.mutableStateOf(false) }
+    Box(modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFFE5E7EB)),
+        contentAlignment = Alignment.Center) {
+        if (uri.isNullOrBlank() || failed) {
+            Text("Product image", color = listMuted, style = listText(10),
+                modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         } else {
-            AsyncImage(model = photo, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(size))
+            AsyncImage(model = uri, contentDescription = "Product image",
+                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                onError = { failed = true })
         }
     }
 }

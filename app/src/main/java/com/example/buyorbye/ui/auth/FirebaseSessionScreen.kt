@@ -45,7 +45,7 @@ fun FirebaseSessionStatusScreen(
     ) {
         if (errorMessage == null) {
             CircularProgressIndicator()
-            Text("Checking Firebase session...")
+            Text("Checking your session...")
         } else {
             Text(errorMessage)
             Button(onClick = onRetry) { Text("Retry") }

@@ -46,7 +46,7 @@ internal fun MyPageWishRow(
             .testTag("my_wish_row_${wish.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MyPageThumbnail()
+        WishImage(wish.imageUri, Modifier.size(56.dp))
         Spacer(Modifier.width(12.dp))
         Column(
             modifier = Modifier.weight(1f),
@@ -89,15 +89,5 @@ internal fun MyPageWishRow(
 
 @Composable
 internal fun MyPageThumbnail() {
-    Box(
-        modifier = Modifier.size(56.dp)
-            .background(ImageBackground, RoundedCornerShape(10.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            "IMG",
-            color = Secondary,
-            style = TextStyle(fontFamily = Inter, fontSize = 11.sp, fontWeight = FontWeight.Normal),
-        )
-    }
+    WishImage(null, Modifier.size(56.dp))
 }

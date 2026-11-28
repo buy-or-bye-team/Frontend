@@ -37,6 +37,7 @@ data class HomeFeedUiState(
     val allWishes: List<Wish> = emptyList(),
     val visibleCommentsByWishId: Map<String, List<WishComment>> = emptyMap(),
     val referenceTime: Instant = Instant.EPOCH,
+    val points: com.example.buyorbye.ui.points.MockPointState = com.example.buyorbye.ui.points.MockPointState(),
 ) {
     val visibleWishes: List<Wish>
         get() = sortWishes(allWishes.filter { wish ->
@@ -46,6 +47,8 @@ data class HomeFeedUiState(
 
     fun canRead(wish: Wish) = WishReadAccessPolicy.canRead(wish.scope, wish.authorUserId, viewerId, followingIds, wish.id)
 
+    val pointBalance: Int get() = points.balance
+
     val resultCount: Int get() = visibleWishes.size
 }
 
@@ -54,7 +57,10 @@ class HomeFeedViewModel(
     private val commentRepository: CommentRepository = MockCommentRepository(),
 ) : ViewModel() {
 
-    private val initialWishes = feedRepository.getWishes()
+    private fun currentWishes() = feedRepository.getWishes().map {
+        it.copy(commentCount = commentRepository.getVisibleComments(it.id).size)
+    }
+    private val initialWishes = currentWishes()
     private val _uiState = MutableStateFlow(
         HomeFeedUiState(
             followingIds = FriendsMockData.initialFollowingIds,
@@ -74,7 +80,7 @@ class HomeFeedViewModel(
         reviews[id] = input
         feedRepository.setPurchaseStatus(id, if (input.bought) com.example.buyorbye.data.feed.PurchaseStatus.Bought
             else com.example.buyorbye.data.feed.PurchaseStatus.NotBought)
-        _uiState.update { it.copy(allWishes = feedRepository.getWishes()) }
+        _uiState.update { it.copy(allWishes = currentWishes()) }
     }
 
     fun onTabSelected(tab: HomeTab) {
@@ -109,7 +115,8 @@ class HomeFeedViewModel(
         val wish = eligibleWish(wishId) ?: return
         if (wish.authorUserId == MockViewerId || !wish.openForVoting(feedRepository.referenceTime)) return
         _uiState.update { state ->
-            state.copy(allWishes = feedRepository.vote(wishId, choice))
+            feedRepository.vote(wishId, choice)
+            state.copy(allWishes = currentWishes())
         }
     }
 
@@ -121,11 +128,11 @@ class HomeFeedViewModel(
             authorNickname = MOCK_COMMENT_AUTHOR,
             content = draft,
         ) ?: return false
-        val updatedWishes = feedRepository.incrementCommentCount(wishId)
+        feedRepository.incrementCommentCount(wishId)
 
         _uiState.update { state ->
             state.copy(
-                allWishes = updatedWishes,
+                allWishes = currentWishes(),
                 visibleCommentsByWishId = state.visibleCommentsByWishId +
                     (wishId to commentRepository.getVisibleComments(wishId)),
             )
@@ -150,10 +157,10 @@ class HomeFeedViewModel(
         if (eligibleWish(wishId) == null) return null
         val deleted = commentRepository.deleteOwnedComment(wishId, commentId) ?: return null
 
-        val updatedWishes = feedRepository.decrementCommentCount(wishId)
+        feedRepository.decrementCommentCount(wishId)
         _uiState.update { state ->
             state.copy(
-                allWishes = updatedWishes,
+                allWishes = currentWishes(),
                 visibleCommentsByWishId = state.visibleCommentsByWishId +
                     (wishId to commentRepository.getVisibleComments(wishId)),
             )
@@ -166,10 +173,10 @@ class HomeFeedViewModel(
         if (eligibleWish(wishId) == null) return false
         if (!commentRepository.restoreDeletedComment(snapshot)) return false
 
-        val updatedWishes = feedRepository.incrementCommentCount(wishId)
+        feedRepository.incrementCommentCount(wishId)
         _uiState.update { state ->
             state.copy(
-                allWishes = updatedWishes,
+                allWishes = currentWishes(),
                 visibleCommentsByWishId = state.visibleCommentsByWishId +
                     (wishId to commentRepository.getVisibleComments(wishId)),
             )
@@ -179,10 +186,16 @@ class HomeFeedViewModel(
 
     fun onWishCreate(request: CreateWishRequest): Wish {
         val ownedRequest = if (request.authorUserId == null) request.copy(authorUserId = MockViewerId) else request
+        check(_uiState.value.pointBalance >= 30) { "Not enough points to post this Wish." }
         val createdWish = feedRepository.createWish(ownedRequest)
         _uiState.update { state ->
             state.copy(
-                allWishes = feedRepository.getWishes(),
+                points = state.points.copy(transactions = state.points.transactions +
+                    com.example.buyorbye.data.model.PointHistoryDto(
+                        historyId = createdWish.id, amount = -30,
+                        reason = "Wish posted (${createdWish.title})",
+                        createdAt = createdWish.createdAt.toEpochMilli())),
+                allWishes = currentWishes(),
                 visibleCommentsByWishId = state.visibleCommentsByWishId +
                     (createdWish.id to commentRepository.getVisibleComments(createdWish.id)),
             )

@@ -50,6 +50,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +61,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -661,29 +667,29 @@ private fun ProductImage(wish: Wish, isLiked: Boolean, likeCount: Int, onLikeCli
             .testTag("detail_product_image"),
         contentAlignment = Alignment.Center,
     ) {
-        val photoUri = wish.photoUriStrings.firstOrNull()
-        var imageFailed by remember(photoUri, readOnly) { mutableStateOf(false) }
-        if (photoUri == null) {
-            Text(
-                text = stringResource(R.string.wish_product_image),
-                color = PlaceholderText,
-                style = TextStyle(
-                    fontFamily = Inter,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 13.sp,
-                    lineHeight = 17.sp,
-                ),
-            )
-        } else if (readOnly && imageFailed) {
-            Text("Image unavailable", color = PlaceholderText)
-        } else {
-            AsyncImage(
-                model = photoUri,
-                contentDescription = stringResource(R.string.wish_product_image),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                onError = { if (readOnly) imageFailed = true },
-            )
+        val photos = wish.photoUriStrings.takeIf { wish.isAccessible }.orEmpty()
+        key(wish.id, photos) {
+            if (photos.size > 1) {
+                val pager = rememberPagerState(pageCount = { photos.size })
+                HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().testTag("detail_image_pager")) { page ->
+                    com.example.buyorbye.ui.my.WishImage(photos[page], Modifier.fillMaxSize())
+                }
+                Row(
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
+                        .testTag("detail_image_page")
+                        .semantics { contentDescription = "Image ${pager.currentPage + 1} of ${photos.size}" },
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    photos.indices.forEach { index ->
+                        Box(Modifier.size(6.dp).background(
+                            if (index == pager.currentPage) Color(0xFFFF008C) else Color(0xFF9CA3AF),
+                            CircleShape).testTag("detail_image_dot_$index")
+                            .semantics { selected = index == pager.currentPage })
+                    }
+                }
+            } else {
+                com.example.buyorbye.ui.my.WishImage(photos.firstOrNull(), Modifier.fillMaxSize())
+            }
         }
         if (readOnly && allowLikeInReadOnly && readMetadata?.isLiked != null &&
             readMetadata.likeCount != null) {

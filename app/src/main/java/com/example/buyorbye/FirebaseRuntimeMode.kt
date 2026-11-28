@@ -1,6 +1,10 @@
 package com.example.buyorbye
 
-/** An explicit launch request can enable authentication QA only in a debuggable APK. */
+/** The distribution default takes precedence over optional development launch requests. */
 internal object FirebaseRuntimeMode {
-    fun isEnabled(isDebuggable: Boolean, requested: Boolean): Boolean = isDebuggable && requested
+    fun isEnabled(
+        isDebuggable: Boolean,
+        requested: Boolean,
+        firebaseByDefault: Boolean = false,
+    ): Boolean = firebaseByDefault || (isDebuggable && requested)
 }

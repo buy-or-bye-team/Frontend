@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsEqualTo
@@ -18,6 +19,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
@@ -49,6 +52,38 @@ class WishDetailScreenTest {
         Instant.parse("2026-11-07T00:00:00Z"),
         ZoneOffset.UTC,
     )
+
+    @Test
+    fun multiplePhotosSwipeAndResetWhenWishOrImageListChanges() {
+        var wish by mutableStateOf(MockFeedRepository(clock).getWishes().first()
+            .copy(photoUriStrings = listOf("content://first", "content://second")))
+        composeRule.setContent {
+            WishDetailScreen(WishDetailUiState(wish, emptyList(), clock.instant()),
+                commentDraft = "", onCommentDraftChange = {}, onSubmitComment = { false },
+                onBack = {}, onVote = {})
+        }
+        composeRule.onNodeWithTag("detail_image_page").assert(androidx.compose.ui.test.hasContentDescription("Image 1 of 2"))
+        composeRule.onNodeWithTag("detail_image_dot_0").assertIsSelected()
+        composeRule.onNodeWithTag("detail_image_dot_1").assertIsNotSelected()
+        composeRule.onNodeWithTag("detail_image_dot_2").assertDoesNotExist()
+        composeRule.onNodeWithTag("detail_image_pager").performTouchInput { swipeLeft() }
+        composeRule.onNodeWithTag("detail_image_page").assert(androidx.compose.ui.test.hasContentDescription("Image 2 of 2"))
+        composeRule.onNodeWithTag("detail_image_dot_1").assertIsSelected()
+        composeRule.runOnIdle { wish = wish.copy(id = "next", photoUriStrings = List(5) { "content://$it" }) }
+        composeRule.onNodeWithTag("detail_image_page").assert(androidx.compose.ui.test.hasContentDescription("Image 1 of 5"))
+        (0..4).forEach { composeRule.onNodeWithTag("detail_image_dot_$it").assertExists() }
+        composeRule.onNodeWithTag("detail_image_dot_5").assertDoesNotExist()
+        (3..4).forEach { count ->
+            composeRule.runOnIdle { wish = wish.copy(photoUriStrings = List(count) { "content://$it" }) }
+            (0 until count).forEach { composeRule.onNodeWithTag("detail_image_dot_$it").assertExists() }
+            composeRule.onNodeWithTag("detail_image_dot_$count").assertDoesNotExist()
+            composeRule.onNodeWithTag("detail_image_dot_0").assertIsSelected()
+        }
+        composeRule.runOnIdle { wish = wish.copy(photoUriStrings = listOf("content://single")) }
+        composeRule.onNodeWithTag("detail_image_page").assertDoesNotExist()
+        composeRule.runOnIdle { wish = wish.copy(photoUriStrings = emptyList()) }
+        composeRule.onNodeWithTag("detail_image_page").assertDoesNotExist()
+    }
 
     @Test
     fun selectedWishSharedCountsSummaryAndInitialCommentsAreDisplayed() {
@@ -83,7 +118,7 @@ class WishDetailScreenTest {
         composeRule.onNodeWithText("62 votes").assertIsDisplayed()
         composeRule.onNodeWithText("38 votes").assertIsDisplayed()
         composeRule.onNodeWithTag("detail_comment_count", useUnmergedTree = true)
-            .assertTextEquals("12 comments")
+            .assertTextEquals("2 comments")
         composeRule.onNodeWithTag("detail_meta_separator", useUnmergedTree = true)
             .assertTextEquals("·")
         composeRule.onNodeWithTag("detail_total_votes", useUnmergedTree = true)
@@ -92,8 +127,8 @@ class WishDetailScreenTest {
         composeRule.onNodeWithTag("detail_comment_summary")
             .performScrollTo()
             .assertIsDisplayed()
-        composeRule.onNodeWithText("....").assertIsDisplayed()
-        composeRule.onNodeWithText("Comments (12)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("AI summary is available in Firebase mode.").assertIsDisplayed()
+        composeRule.onNodeWithText("Comments (2)").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("@jisoo").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("You will use them daily, so go for it.")
             .assertIsDisplayed()
@@ -187,10 +222,10 @@ class WishDetailScreenTest {
             .performTextInput("  Great choice.  ")
         composeRule.onNodeWithTag("detail_send_comment").assertIsEnabled().performClick()
 
-        composeRule.onNodeWithText("Comments (13)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Comments (3)").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("detail_body").performScrollToIndex(2)
         composeRule.onNodeWithTag("detail_comment_count", useUnmergedTree = true)
-            .assertTextEquals("13 comments")
+            .assertTextEquals("3 comments")
         composeRule.onNodeWithText("@me").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Great choice.").assertIsDisplayed()
         composeRule.onNodeWithText("Write a comment").assertIsDisplayed()
@@ -305,7 +340,7 @@ class WishDetailScreenTest {
         composeRule.onNodeWithTag("detail_comment_input").performTextInput("Edited comment")
         composeRule.onNodeWithTag("detail_send_comment").assertIsEnabled().performClick()
         composeRule.onNodeWithText("Edited comment").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Comments (13)").assertIsDisplayed()
+        composeRule.onNodeWithText("Comments (3)").assertIsDisplayed()
         composeRule.onNodeWithTag("comment_editing_status").assertDoesNotExist()
         assertEquals(
             "",
@@ -318,13 +353,13 @@ class WishDetailScreenTest {
         composeRule.onNodeWithTag("comment_menu_${owned.id}").performScrollTo().performClick()
         composeRule.onNodeWithTag("comment_delete_${owned.id}").performClick()
         composeRule.onNodeWithTag("delete_comment_dialog").assertDoesNotExist()
-        composeRule.onNodeWithText("Comments (12)").assertIsDisplayed()
+        composeRule.onNodeWithText("Comments (2)").assertIsDisplayed()
         composeRule.onAllNodesWithText("Edited comment").fetchSemanticsNodes().also {
             assertEquals(0, it.size)
         }
         composeRule.onNodeWithText("Comment deleted.").assertIsDisplayed()
         composeRule.onNodeWithText("Undo").performClick()
-        composeRule.onNodeWithText("Comments (13)").assertIsDisplayed()
+        composeRule.onNodeWithText("Comments (3)").assertIsDisplayed()
         composeRule.onNodeWithText("Edited comment").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("comment_menu_${owned.id}").assertIsDisplayed()
     }

@@ -109,6 +109,7 @@ fun NewWishRoute(
     viewModel: NewWishViewModel = viewModel(factory = NewWishViewModel.Factory),
     clock: Clock = Clock.systemDefaultZone(),
     zoneId: ZoneId = ZoneId.systemDefault(),
+    pointBalance: Int = 200,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -173,6 +174,7 @@ fun NewWishRoute(
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { innerPadding ->
             NewWishScreen(
+                pointMessage = "Balance ${pointBalance}P → ${pointBalance - 30}P · Posting costs 30P",
                 uiState = uiState,
                 onBack = ::requestFormBack,
                 onAddPhotos = {

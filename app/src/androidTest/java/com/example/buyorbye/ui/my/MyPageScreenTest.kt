@@ -49,10 +49,10 @@ class MyPageScreenTest {
         composeRule.onNodeWithTag("my_wish_row_my-wish-vacuum").performScrollTo().performClick()
         composeRule.onNodeWithTag("my_tab_Votes").performScrollTo().performClick()
         composeRule.onNodeWithTag("my_vote_row_my-vote-keyboard").performScrollTo().performClick()
-        composeRule.onNodeWithTag("my_vote_row_my-vote-headphones").performScrollTo().performClick()
+        composeRule.onNodeWithTag("my_vote_row_my-vote-vacuum").performScrollTo().performClick()
         composeRule.runOnIdle {
             assertEquals(listOf(MockFeedRepository.AIRPODS_ID, MockFeedRepository.ROBOT_VACUUM_ID,
-                MockFeedRepository.MECHANICAL_KEYBOARD_ID, MockFeedRepository.WIRELESS_HEADPHONES_ID),
+                MockFeedRepository.MECHANICAL_KEYBOARD_ID, MockFeedRepository.ROBOT_VACUUM_ID),
                 openedWishes)
             assertEquals(listOf("my-wish-airpods"), openedReviews)
         }
@@ -89,10 +89,10 @@ class MyPageScreenTest {
         composeRule.onNodeWithTag("my_tab_Votes").assertIsNotSelected()
         composeRule.onNodeWithTag("my_wish_row_my-wish-airpods").assertIsDisplayed()
         composeRule.onNodeWithText("AirPods Pro (2nd gen)").assertIsDisplayed()
-        composeRule.onNodeWithText("Buy 62% · 12 comments").assertIsDisplayed()
+        composeRule.onNodeWithText("Buy 62% · 2 comments").assertIsDisplayed()
         composeRule.onNodeWithTag("my_wish_row_my-wish-vacuum").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Budget robot vacuum").assertIsDisplayed()
-        composeRule.onNodeWithText("Bye 65% · 8 comments").assertIsDisplayed()
+        composeRule.onNodeWithText("Bye 65% · 0 comments").assertIsDisplayed()
         composeRule.onAllNodesWithText("Review").assertCountEquals(2)
         MyPageMockData.sample.wishes.forEach { wish ->
             composeRule.onNodeWithTag("my_wish_row_${wish.id}").assert(!hasClickAction())
@@ -112,8 +112,8 @@ class MyPageScreenTest {
         composeRule.onNodeWithTag("my_vote_row_my-vote-keyboard").assertExists()
         composeRule.onNodeWithText("Mechanical keyboard").assertIsDisplayed()
         composeRule.onNodeWithText("My vote: Buy").assertIsDisplayed()
-        composeRule.onNodeWithTag("my_vote_row_my-vote-headphones").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Wireless headphones").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_vote_row_my-vote-vacuum").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Budget robot vacuum").assertIsDisplayed()
         composeRule.onNodeWithText("My vote: Bye").assertIsDisplayed()
         composeRule.onAllNodesWithText("Review").assertCountEquals(0)
         composeRule.onNodeWithTag("my_wish_row_my-wish-airpods").assertDoesNotExist()
@@ -127,7 +127,7 @@ class MyPageScreenTest {
         showScreen(Modifier.height(320.dp))
         composeRule.onNodeWithTag("my_tab_Votes").performScrollTo()
         composeRule.onNodeWithTag("my_tab_Votes").performClick().assertIsSelected()
-        composeRule.onNodeWithTag("my_vote_row_my-vote-headphones").performScrollTo()
+        composeRule.onNodeWithTag("my_vote_row_my-vote-vacuum").performScrollTo()
         composeRule.onNodeWithTag("my_tab_Votes").assertIsSelected()
         composeRule.onNodeWithTag("my_vote_row_my-vote-keyboard").assertExists()
     }

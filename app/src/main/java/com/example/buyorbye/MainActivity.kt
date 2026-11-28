@@ -17,6 +17,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         firebaseAuthDevelopment = FirebaseRuntimeMode.isEnabled(
+            firebaseByDefault = resources.getBoolean(R.bool.firebase_default_mode),
             isDebuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0,
             requested = savedInstanceState?.getBoolean(FIREBASE_AUTH_DEVELOPMENT_EXTRA)
                 ?: intent.getBooleanExtra(FIREBASE_AUTH_DEVELOPMENT_EXTRA, false),

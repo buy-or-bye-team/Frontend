@@ -16,10 +16,14 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        resValue("bool", "firebase_default_mode", "false")
+        resValue("bool", "google_login_visible", "true")
+        resValue("string", "distribution_app_name", "BuyOrBye Mock")
     }
 
     buildTypes {
         release {
+            resValue("bool", "google_login_visible", "false")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -27,11 +31,20 @@ android {
             )
         }
     }
+    buildTypes.create("demo") {
+        initWith(buildTypes.getByName("release"))
+        signingConfig = signingConfigs.getByName("debug")
+        isDebuggable = false
+        matchingFallbacks += listOf("release")
+        resValue("bool", "firebase_default_mode", "true")
+        resValue("string", "distribution_app_name", "BuyOrBye Firebase")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
     buildFeatures {
+        resValues = true
         compose = true
     }
 }

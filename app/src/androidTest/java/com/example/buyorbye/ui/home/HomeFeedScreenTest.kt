@@ -210,10 +210,10 @@ class HomeFeedScreenTest {
             assertEquals(separatorBounds.center.y, voteBounds.center.y, 2f)
             assertTrue(voteBounds.right <= rowBounds.right + 1f)
         }
-        assertMetaLine("12 comments", "100 votes")
+        assertMetaLine("2 comments", "100 votes")
         composeRule.onNodeWithTag("vote_bye_$id").performClick()
-        assertMetaLine("12 comments", "101 votes")
+        assertMetaLine("2 comments", "101 votes")
         composeRule.runOnIdle { state = state.copy(allWishes = repository.incrementCommentCount(id)) }
-        assertMetaLine("13 comments", "101 votes")
+        assertMetaLine("3 comments", "101 votes")
     }
 }

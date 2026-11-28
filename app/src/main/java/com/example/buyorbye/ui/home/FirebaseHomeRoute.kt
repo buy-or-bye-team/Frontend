@@ -253,8 +253,7 @@ fun FirebaseHomeRoute(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Firebase feed · ${profile.nickname}", modifier = Modifier.weight(1f),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                SignedInHomeTitle(profile.nickname, Modifier.weight(1f))
                 Button(onClick = { newWishViewModel.invalidate(); detailViewModel.clear(); onLogout() }) { Text("Log out") }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -340,4 +339,11 @@ fun FirebaseHomeRoute(
             onDismiss = { sortVisible = false },
         )
     }
+}
+
+
+@Composable
+internal fun SignedInHomeTitle(nickname: String, modifier: Modifier = Modifier) {
+    Text("Home · $nickname", modifier = modifier,
+        maxLines = 1, overflow = TextOverflow.Ellipsis)
 }

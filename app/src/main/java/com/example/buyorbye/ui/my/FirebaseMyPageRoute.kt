@@ -105,7 +105,7 @@ internal fun PersonalReadState.Content.toMyPage(): MyPageUiData {
             null -> null
         }
         val deadline = wish.endsAt?.let(time::format) ?: "No deadline"
-        MyPageWish(wish.id, wish.id, wish.title, listOfNotNull(visibility, status, deadline).joinToString(" · "))
+        MyPageWish(wish.id, wish.id, wish.title, listOfNotNull(visibility, status, deadline).joinToString(" · "), wish.photoUriStrings.firstOrNull())
     }
     val votes = voted.map { item ->
         val wish = item.wish

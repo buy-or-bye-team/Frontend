@@ -111,7 +111,7 @@ class HomeFlowTest {
             .performClick()
         composeRule.onNodeWithTag("detail_comment_input").performTextInput("Undo me")
         composeRule.onNodeWithTag("detail_send_comment").performClick()
-        composeRule.onNodeWithText("Comments (13)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Comments (3)").performScrollTo().assertIsDisplayed()
 
         val ownedId = viewModel.uiState.value
             .visibleCommentsByWishId[MockFeedRepository.AIRPODS_ID]
@@ -120,13 +120,13 @@ class HomeFlowTest {
             .id
         composeRule.onNodeWithTag("comment_menu_$ownedId").performScrollTo().performClick()
         composeRule.onNodeWithTag("comment_delete_$ownedId").performClick()
-        composeRule.onNodeWithText("Comments (12)").assertIsDisplayed()
+        composeRule.onNodeWithText("Comments (2)").assertIsDisplayed()
         composeRule.onNodeWithText("Undo").performClick()
-        composeRule.onNodeWithText("Comments (13)").assertIsDisplayed()
+        composeRule.onNodeWithText("Comments (3)").assertIsDisplayed()
         composeRule.onNodeWithText("Undo me").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithContentDescription("Back").performClick()
-        composeRule.onNodeWithText("13 comments").assertIsDisplayed()
+        composeRule.onNodeWithText("3 comments").assertIsDisplayed()
     }
 
     @Test
