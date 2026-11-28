@@ -10,6 +10,7 @@ sealed interface CommentWriteResult {
     data class Created(val commentId: String) : CommentWriteResult
     data object Updated : CommentWriteResult
     data class Deleted(val snapshot: DeletedFirebaseComment) : CommentWriteResult
+    data object AlreadyRestored : CommentWriteResult
     data object Restored : CommentWriteResult
     data class ConfirmedFailure(val message: String) : CommentWriteResult
     data object OutcomeUnknown : CommentWriteResult

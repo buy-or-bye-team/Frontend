@@ -74,9 +74,10 @@ fun PointsScreen(
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
-            itemsIndexed(data.history) { index, item ->
+            itemsIndexed(data.history, key = { index, row -> row.historyId ?: index }) { index, item ->
                 PointHistoryRow(item, index)
             }
+            if (data.history.isEmpty()) item { Text("No point history yet.", color = SecondaryText) }
         }
     }
 }

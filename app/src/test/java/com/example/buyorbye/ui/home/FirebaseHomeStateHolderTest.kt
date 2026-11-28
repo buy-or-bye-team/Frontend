@@ -67,22 +67,22 @@ class FirebaseHomeStateHolderTest {
             fake.emit("uid-a", WishFeedReadState.Content(listOf(
                 item("cheap", price = 100), item("expensive", price = 300),
                 item("friend", scope = FeedScope.Friends, price = 500),
-            ), 0))
-            until { holder.state.value.visibleItems.size == 2 }
+            ), 0, followingIds = setOf("author")))
+            until { holder.state.value.visibleItems.size == 3 }
             holder.onSortApplied(FeedSortOption.PriceHighToLow)
-            assertEquals(listOf("expensive", "cheap"), holder.state.value.visibleItems.map { it.wish.id })
-            holder.onScopeSelected(FeedScope.Friends)
-            assertEquals(listOf("friend"), holder.state.value.visibleItems.map { it.wish.id })
+            assertEquals(listOf("friend", "expensive", "cheap"), holder.state.value.visibleItems.map { it.wish.id })
+            holder.onTabSelected(HomeTab.Following)
+            assertEquals(listOf("friend", "expensive", "cheap"), holder.state.value.visibleItems.map { it.wish.id })
             holder.onCategorySelected(FeedCategoryFilter.Beauty)
             assertTrue(holder.state.value.visibleItems.isEmpty())
-            fake.emit("uid-a", WishFeedReadState.Content(listOf(item("new", FeedScope.Friends, WishCategory.Beauty)), 0))
+            fake.emit("uid-a", WishFeedReadState.Content(listOf(item("new", FeedScope.Friends, WishCategory.Beauty)), 0, followingIds = setOf("author")))
             until { holder.state.value.visibleItems.map { it.wish.id } == listOf("new") }
             holder.bind("uid-a")
             assertEquals(1, fake.starts)
             holder.pause()
             until { fake.active == 0 }
             assertEquals(FeedCategoryFilter.Beauty, holder.state.value.selectedCategory)
-            assertEquals(FeedScope.Friends, holder.state.value.selectedScope)
+            assertEquals(HomeTab.Following, holder.state.value.selectedTab)
             holder.resume("uid-a")
             until { fake.starts == 2 }
             assertEquals(FeedSortOption.PriceHighToLow, holder.state.value.selectedSort)

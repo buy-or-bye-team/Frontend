@@ -61,7 +61,7 @@ class NewWishScreenTest {
         composeRule.onNodeWithTag("new_wish_product_name").performTextInput("Camera")
         composeRule.onNodeWithTag("new_wish_price").performTextInput("149.99")
         composeRule.onNodeWithTag("new_wish_category_Other").performClick().assertIsSelected()
-        composeRule.onNodeWithText("Friends only").performClick().assertIsSelected()
+        composeRule.onNodeWithText("Followers").performClick().assertIsSelected()
         composeRule.onNodeWithTag("new_wish_add_photos").performClick()
 
         composeRule.runOnIdle {

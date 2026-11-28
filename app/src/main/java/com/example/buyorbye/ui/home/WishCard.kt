@@ -108,6 +108,10 @@ internal fun WishCard(
     allowFollowInReadOnly: Boolean = false,
     followEnabled: Boolean = false,
     followMessage: String? = null,
+    allowServerHide: Boolean = false,
+    allowServerReport: Boolean = false,
+    hideEnabled: Boolean = true,
+    hideMessage: String? = null,
 ) {
     val colors = unifiedCardColors()
     val percentages = wish.votePercentages()
@@ -138,9 +142,13 @@ internal fun WishCard(
             onReportClick = onReportClick,
             readOnly = readOnly,
             authorProfileUrl = readMetadata?.authorProfileUrl,
+            allowServerHide = allowServerHide,
+            allowServerReport = allowServerReport,
+            hideEnabled = hideEnabled,
             allowFollowInReadOnly = allowFollowInReadOnly,
             followEnabled = followEnabled,
         )
+        hideMessage?.let { Text(it, color = CardSecondaryText) }
         if (readOnly) followMessage?.let { Text(it, color = CardSecondaryText) }
         Box(
             modifier = Modifier
@@ -279,6 +287,9 @@ private fun WishCardHeader(
     onReportClick: () -> Unit,
     readOnly: Boolean,
     authorProfileUrl: String?,
+    allowServerHide: Boolean,
+    allowServerReport: Boolean,
+    hideEnabled: Boolean,
     allowFollowInReadOnly: Boolean = false,
     followEnabled: Boolean = false,
 ) {
@@ -310,11 +321,9 @@ private fun WishCardHeader(
         }
         Spacer(Modifier.size(8.dp))
         Text(
-            text = stringResource(
-                R.string.wish_author_scope,
-                wish.authorNickname,
-                wish.scope.label(),
-            ),
+            text = if (wish.scope == FeedScope.Friends)
+                stringResource(R.string.wish_author_scope, wish.authorNickname, stringResource(R.string.visibility_followers))
+            else "@${wish.authorNickname}",
             color = CardText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -342,7 +351,7 @@ private fun WishCardHeader(
             )
             Spacer(Modifier.size(8.dp))
         }
-        if (!readOnly) Box {
+        if (!readOnly || allowServerHide || allowServerReport) Box {
             Column(
                 modifier = Modifier.size(24.dp)
                     .clickable(role = Role.Button, onClick = onMenuClick)
@@ -357,7 +366,8 @@ private fun WishCardHeader(
             if (menuExpanded) {
                 ActionPopupMenu(
                     items = listOf(
-                        ActionMenuItem("Not interested", "wish_not_interested_${wish.id}", onHideClick),
+                        ActionMenuItem("Not interested", "wish_not_interested_${wish.id}", onHideClick, enabled = hideEnabled),
+                    ) + if (readOnly && !allowServerReport) emptyList() else listOf(
                         ActionMenuItem("Report", "wish_report_${wish.id}", onReportClick,
                             subtitle = "Spam, scam or inappropriate", destructive = true),
                     ),
@@ -557,13 +567,6 @@ private fun deadlineLabel(endsAt: Instant?, referenceTime: Instant): String {
     }
 }
 
-@Composable
-private fun FeedScope.label(): String = stringResource(
-    when (this) {
-        FeedScope.Public -> R.string.scope_public
-        FeedScope.Friends -> R.string.scope_friends
-    },
-)
 
 @Composable
 private fun WishCategory.label(): String = stringResource(

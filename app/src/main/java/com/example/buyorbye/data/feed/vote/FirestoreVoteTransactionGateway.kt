@@ -1,6 +1,10 @@
 package com.example.buyorbye.data.feed.vote
 
 import com.example.buyorbye.data.feed.VoteChoice
+import com.example.buyorbye.data.feed.commentCountUpdate
+import com.example.buyorbye.data.feed.Participation
+import com.example.buyorbye.data.feed.participationFailure
+import java.time.Instant
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -33,12 +37,10 @@ class FirestoreVoteTransactionGateway(
                 val wish = transaction.get(wishRef)
                 val oldVote = transaction.get(voteRef)
                 val voter = transaction.get(voterRef)
-                if (!wish.exists()) throw Rejected("Wish not found.")
-                val authorId = wish.getString("authorId").orEmpty()
-                if (authorId == uid) throw Rejected("You cannot vote on your own wish.")
                 val now = System.currentTimeMillis()
-                val deadline = wish.getLong("deadlineMillis") ?: 0L
-                if (deadline > 0L && now >= deadline) throw Rejected("Voting has ended for this wish.")
+                participationFailure(Participation.Vote, wish.id, wish.data, uid, voter.data, Instant.ofEpochMilli(now))
+                    ?.let { throw Rejected(it) }
+                val authorId = wish.getString("authorId").orEmpty()
                 val previous = when (oldVote.getString("choice")?.uppercase()) {
                     "BUY" -> VoteChoice.Buy
                     "BYE" -> VoteChoice.Bye
@@ -70,7 +72,7 @@ class FirestoreVoteTransactionGateway(
                         "authorProfileUrl" to request.voterProfileUrl, "voteChoice" to choice,
                         "content" to comment, "createdAt" to now,
                     ))
-                    transaction.update(wishRef, "commentCount", FieldValue.increment(1L))
+                    transaction.update(wishRef, commentCountUpdate(FieldValue.increment(1L)))
                 }
                 if (earnedPoints > 0) {
                     transaction.update(voterRef, "points", FieldValue.increment(earnedPoints.toLong()))
@@ -98,6 +100,8 @@ class FirestoreVoteTransactionGateway(
             VoteWriteResult.ConfirmedFailure(error.message ?: "Vote rejected.")
         } catch (error: FirebaseFirestoreException) {
             when (error.code) {
+                FirebaseFirestoreException.Code.UNAUTHENTICATED ->
+                    VoteWriteResult.ConfirmedFailure("Sign in again to continue.")
                 FirebaseFirestoreException.Code.PERMISSION_DENIED,
                 FirebaseFirestoreException.Code.INVALID_ARGUMENT ->
                     VoteWriteResult.ConfirmedFailure("Vote was rejected by the server.")

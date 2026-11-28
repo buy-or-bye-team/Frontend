@@ -333,8 +333,8 @@ fun NewWishScreen(
 
             FieldLabel(stringResource(R.string.new_wish_visibility))
             SegmentedRow(
-                firstText = stringResource(R.string.scope_public),
-                secondText = stringResource(R.string.new_wish_friends_only),
+                firstText = stringResource(R.string.visibility_everyone),
+                secondText = stringResource(R.string.visibility_followers),
                 firstSelected = uiState.visibility == FeedScope.Public,
                 enabled = !uiState.isSubmitting,
                 onFirst = { onVisibilitySelected(FeedScope.Public) },

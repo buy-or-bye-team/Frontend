@@ -4,6 +4,7 @@ data class PointHistoryItem(
     val event: String,
     val date: String,
     val amount: String,
+    val historyId: String? = null,
 )
 
 data class PointsUiData(

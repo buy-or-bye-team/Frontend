@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso.pressBack
+import com.example.buyorbye.data.review.PurchaseReviewInput
 import com.example.buyorbye.ui.theme.BuyOrByeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -127,6 +128,23 @@ class PurchaseReviewScreenTest {
         composeRule.onNodeWithTag("review_choice_DidNot").performScrollTo().performClick()
         composeRule.onNodeWithTag("review_submit").performClick()
         composeRule.onNodeWithText("Review submitted.").assertIsDisplayed()
+    }
+
+    @Test
+    fun editingServerReviewPrefillsFractionalRatingAndClearsHiddenFieldsOnDidNot() {
+        val existing = PurchaseReviewInput(true, 3.5f, "Saved review")
+        var submitted: PurchaseReviewInput? = null
+        composeRule.setContent {
+            PurchaseReviewScreen(PurchaseReviewProduct("Server wish", "Buy 2 · Bye 1"), onBack = {},
+                initial = existing, onSubmit = { submitted = it })
+        }
+        composeRule.onNodeWithTag("review_choice_Bought").assertIsSelected()
+        composeRule.onNodeWithText("3.5 / 5").assertIsDisplayed()
+        composeRule.onNodeWithTag("review_input").assertTextEquals("Saved review")
+        composeRule.onNodeWithTag("review_choice_DidNot").performScrollTo().performClick()
+        composeRule.onNodeWithTag("review_submit").performScrollTo().performClick()
+        composeRule.runOnIdle { assertEquals(PurchaseReviewInput(false, 0f, ""), submitted) }
+        composeRule.onNodeWithText("Review submitted.").assertDoesNotExist()
     }
 
     @Test

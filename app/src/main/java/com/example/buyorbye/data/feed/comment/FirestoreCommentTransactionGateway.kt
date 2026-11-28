@@ -1,5 +1,9 @@
 package com.example.buyorbye.data.feed.comment
 
+import com.example.buyorbye.data.feed.commentCountUpdate
+import com.example.buyorbye.data.feed.Participation
+import com.example.buyorbye.data.feed.participationFailure
+import java.time.Instant
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -20,7 +24,8 @@ class FirestoreCommentTransactionGateway(
         return transact(userId) {
             firestore.runTransaction { tx ->
                 checkAuth(userId)
-                if (!tx.get(wishRef).exists()) throw Rejected("Wish not found.")
+                val wish = tx.get(wishRef)
+                verify(tx, wish, userId, Participation.Create)
                 val now = System.currentTimeMillis()
                 tx.set(commentRef, mapOf(
                     "commentId" to commentRef.id, "wishId" to wishId, "authorId" to userId,
@@ -28,7 +33,7 @@ class FirestoreCommentTransactionGateway(
                     "authorProfileUrl" to profileUrl, "voteChoice" to "",
                     "content" to content, "createdAt" to now,
                 ))
-                tx.update(wishRef, "commentCount", FieldValue.increment(1L))
+                tx.update(wishRef, commentCountUpdate(FieldValue.increment(1L)))
             }.await()
             CommentWriteResult.Created(commentRef.id)
         }
@@ -46,8 +51,11 @@ class FirestoreCommentTransactionGateway(
                 if (!comment.exists()) throw Rejected("Comment not found.")
                 if (comment.getString("authorId") != userId)
                     throw Rejected("You can only edit your own comments.")
-                tx.update(commentRef, "content", content)
-                if (wish.exists()) tx.update(wishRef, "aiSummaryUpdatedAt", 0L)
+                verify(tx, wish, userId, Participation.Edit)
+                if (comment.getString("content") != content) {
+                    tx.update(commentRef, "content", content)
+                    tx.update(wishRef, "aiSummaryUpdatedAt", 0L)
+                }
             }.await()
             CommentWriteResult.Updated
         }
@@ -65,10 +73,10 @@ class FirestoreCommentTransactionGateway(
                 if (!comment.exists()) throw Rejected("Comment not found.")
                 if (comment.getString("authorId") != userId)
                     throw Rejected("You can only delete your own comments.")
+                verify(tx, wish, userId, Participation.Delete)
                 val nextCount = ((wish.getLong("commentCount") ?: 0L) - 1L).coerceAtLeast(0L).toInt()
                 tx.delete(commentRef)
-                if (wish.exists()) tx.update(wishRef, mapOf("commentCount" to nextCount,
-                    "aiSummaryUpdatedAt" to 0L))
+                if (wish.exists()) tx.update(wishRef, commentCountUpdate(nextCount))
                 DeletedFirebaseComment(wishId, commentId, comment.data.orEmpty().toMap())
             }.await()
             CommentWriteResult.Deleted(snapshot)
@@ -82,15 +90,26 @@ class FirestoreCommentTransactionGateway(
         return transact(userId) {
             firestore.runTransaction { tx ->
                 checkAuth(userId)
-                if (!tx.get(wishRef).exists()) throw Rejected("Wish not found.")
-                if (!tx.get(commentRef).exists()) {
+                val wish = tx.get(wishRef)
+                val existing = tx.get(commentRef)
+                if (existing.exists() && existing.getString("authorId") != userId)
+                    throw Rejected("You can only restore your own comments.")
+                verify(tx, wish, userId, Participation.Restore, existing.exists())
+                if (!existing.exists()) {
                     tx.set(commentRef, snapshot.data)
-                    tx.update(wishRef, mapOf("commentCount" to FieldValue.increment(1L),
-                        "aiSummaryUpdatedAt" to 0L))
-                }
+                    tx.update(wishRef, commentCountUpdate(FieldValue.increment(1L)))
+                    CommentWriteResult.Restored
+                } else CommentWriteResult.AlreadyRestored
             }.await()
-            CommentWriteResult.Restored
         }
+    }
+
+    private fun verify(tx: com.google.firebase.firestore.Transaction,
+        wish: com.google.firebase.firestore.DocumentSnapshot, uid: String,
+        action: Participation, alreadyRestored: Boolean = false) {
+        val profile = tx.get(firestore.collection("users").document(uid))
+        participationFailure(action, wish.id, wish.data, uid, profile.data, Instant.now(), alreadyRestored)
+            ?.let { throw Rejected(it) }
     }
 
     private suspend fun transact(userId: String,
@@ -101,6 +120,8 @@ class FirestoreCommentTransactionGateway(
         catch (error: Rejected) { CommentWriteResult.ConfirmedFailure(error.message ?: "Comment rejected.") }
         catch (error: FirebaseFirestoreException) {
             when (error.code) {
+                FirebaseFirestoreException.Code.UNAUTHENTICATED ->
+                    CommentWriteResult.ConfirmedFailure("Sign in again to continue.")
                 FirebaseFirestoreException.Code.PERMISSION_DENIED,
                 FirebaseFirestoreException.Code.INVALID_ARGUMENT ->
                     CommentWriteResult.ConfirmedFailure("Comment was rejected by the server.")

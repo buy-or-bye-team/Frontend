@@ -33,8 +33,8 @@ object WishReadMapper {
         val urgent = optional<Boolean>(f, "isUrgent") ?: if (f.containsKey("isUrgent")) return null else false
         val images = imageUrls(f) ?: return null
         val likedIds = stringList(f, "likedUserIds") ?: if (f.containsKey("likedUserIds")) return null else null
-        val status = when ((f["status"] as? String)?.trim()?.uppercase()) {
-            null -> if (f.containsKey("status")) return null else null
+        val status = when (f["status"]) {
+            null -> if (f.containsKey("status")) return null else WishReadStatus.Voting
             "VOTING" -> WishReadStatus.Voting
             "BOUGHT" -> WishReadStatus.Bought
             "NOT_BOUGHT" -> WishReadStatus.NotBought
@@ -61,6 +61,8 @@ object WishReadMapper {
             photoUriStrings = images,
             localVote = localVote,
             authorUserId = authorId,
+            purchaseStatus = status,
+            isLikedByCurrentUser = likedIds?.contains(currentUserId) == true,
         )
         WishReadItem(wish, WishReadMetadata(
             authorProfileUrl = optional<String>(f, "authorProfileUrl")?.takeIf { it.isNotBlank() },

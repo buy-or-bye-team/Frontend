@@ -29,6 +29,9 @@ fun FirebaseFriendsRoute(
     isSessionActive: (String) -> Boolean,
     onBack: () -> Unit,
     onLogout: () -> Unit,
+    backLabel: String = "Back to feed",
+    requestedTab: FriendsTab? = null,
+    onTabHandled: () -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
     val observed by viewModel.state.collectAsStateWithLifecycle()
@@ -49,13 +52,15 @@ fun FirebaseFriendsRoute(
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween) {
-            Button(onClick = onBack) { Text("Back to feed") }
+            Button(onClick = onBack) { Text(backLabel) }
             Button(onClick = onLogout) { Text("Log out") }
         }
         FriendsScreen(
             users = users,
             modifier = Modifier.weight(1f),
             showBottomNavigation = false,
+            requestedTab = requestedTab,
+            onRequestedTabHandled = onTabHandled,
             serverFollowingIds = content?.followingIds ?: emptySet(),
             serverFollowerCount = content?.followerIds?.size ?: 0,
             onServerFollowClick = { targetId ->
@@ -69,7 +74,7 @@ fun FirebaseFriendsRoute(
                 followState.targets.mapValues { it.value.message } else emptyMap(),
             statusMessage = when (read) {
                 FriendsReadState.Loading -> "Checking relationships on the server..."
-                FriendsReadState.Error -> "Could not load friends. Check your connection and try again."
+                FriendsReadState.Error -> "Could not load people. Check your connection and try again."
                 is FriendsReadState.Content -> if (read.unresolvedIds.isNotEmpty())
                     "Some related users could not be displayed." else null
             },

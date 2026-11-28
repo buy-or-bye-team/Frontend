@@ -101,6 +101,16 @@ class AlertsScreenTest {
     }
 
     @Test
+    fun zeroRatingOmitsStarsAndScoreWhileKeepingTheSavedResult() {
+        val saved = requireNotNull(AlertsMockData.alerts.single { it.id == "result-joon" }.resultDetail)
+        composeRule.setContent { AlertsResultCard(saved.copy(rating = 0), "result") }
+        composeRule.onNodeWithTag("alert_rating_stars_result").assertDoesNotExist()
+        composeRule.onNodeWithText("0/5").assertDoesNotExist()
+        composeRule.onNodeWithText("Didn't buy").assertIsDisplayed()
+        composeRule.onNodeWithText(saved.review, substring = true).assertIsDisplayed()
+    }
+
+    @Test
     fun expandedCardAlignsWithMessageToTheRightOfBadge() {
         showScreen()
         composeRule.onNodeWithTag("alert_row_result-mina").performClick()

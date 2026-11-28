@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.test.espresso.Espresso.pressBack
@@ -67,12 +68,9 @@ class MainNavigationTest {
         composeRule.onNodeWithTag("detail_back").performClick()
         composeRule.onNodeWithTag("wish_feed").assertDoesNotExist()
         composeRule.onNodeWithTag("my_tab_Votes").assertIsSelected()
-        composeRule.onNodeWithTag("my_vote_row_my-vote-headphones").performScrollTo().performClick()
-        composeRule.onNodeWithText("Wireless headphones").assertIsDisplayed()
-        pressBack()
-        composeRule.onNodeWithTag("wish_feed").assertDoesNotExist()
+        composeRule.onNodeWithTag("my_vote_row_my-vote-headphones").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("My vote: Bye · Locked").assertIsDisplayed()
         composeRule.onNodeWithTag("my_tab_Votes").assertIsSelected()
-        composeRule.onNodeWithTag("main_bottom_My").assertIsSelected()
     }
 
     @Test
@@ -91,8 +89,8 @@ class MainNavigationTest {
         tab("My")
         composeRule.onNodeWithTag("my_menu_button").performClick()
         composeRule.onNodeWithTag("my_menu_liked").performClick()
-        composeRule.onNodeWithTag("liked_count").assertTextEquals("0 wishes you hearted")
-        composeRule.onNodeWithTag("liked_empty").assertIsDisplayed()
+        composeRule.onNodeWithTag("liked_count").assertTextEquals("1 wishes you hearted")
+        composeRule.onNodeWithTag("liked_wish_$id").assertIsDisplayed()
         composeRule.onNodeWithTag("my_subscreen_back").performClick()
         composeRule.onNodeWithTag("my_menu_button").performClick()
         composeRule.onNodeWithTag("my_menu_not_interested").performClick()
@@ -320,6 +318,25 @@ class MainNavigationTest {
     }
 
     @Test
+    fun unfollowedHiddenWishShowsOnlyUnhideInMyMenu() {
+        showMain()
+        val id = MockFeedRepository.ROBOT_VACUUM_ID
+        composeRule.onNodeWithTag("wish_feed").performScrollToKey(id)
+        composeRule.onNodeWithTag("wish_menu_$id").performClick()
+        composeRule.onNodeWithTag("wish_not_interested_$id").performClick()
+        tab("Friends")
+        composeRule.onNodeWithTag("friend_follow_joon").performScrollTo().performClick()
+        tab("My")
+        composeRule.onNodeWithTag("my_menu_button").performClick()
+        composeRule.onNodeWithTag("my_menu_not_interested").performClick()
+        composeRule.onNodeWithTag("not_interested_count").assertTextEquals("1 hidden wishes")
+        composeRule.onNodeWithTag("hidden_wish_$id").assertDoesNotExist()
+        composeRule.onNodeWithText("Budget robot vacuum", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Unavailable wish · Undo hide").performClick()
+        composeRule.onNodeWithTag("not_interested_empty").assertIsDisplayed()
+    }
+
+    @Test
     fun myCommentsUsesDetailCommentStateAndReturnsToTheCorrectWish() {
         showMain()
         val id = MockFeedRepository.AIRPODS_ID
@@ -367,6 +384,7 @@ class MainNavigationTest {
         composeRule.onNodeWithTag("report_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("report_confirm").performClick()
         composeRule.onNodeWithText("Mock report submitted.").assertIsDisplayed()
+        composeRule.onNodeWithTag("wish_card_$id").assertDoesNotExist()
     }
 
     @Test

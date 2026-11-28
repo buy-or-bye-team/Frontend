@@ -44,7 +44,8 @@ import com.example.buyorbye.ui.my.MyCommentsScreen
 import com.example.buyorbye.ui.my.LikedScreen
 import com.example.buyorbye.ui.my.MyPageMockData
 import com.example.buyorbye.ui.my.MyPageScreen
-import com.example.buyorbye.ui.my.NotInterestedScreen
+import com.example.buyorbye.ui.my.HiddenWishesContent
+import com.example.buyorbye.ui.my.mockHiddenEntries
 import com.example.buyorbye.ui.my.OwnedCommentUiData
 import com.example.buyorbye.ui.points.PointsMockData
 import com.example.buyorbye.ui.points.PointsScreen
@@ -84,7 +85,7 @@ fun MainNavigation(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val followState = rememberFollowState(
-        FriendsMockData.users.filter { it.initiallyFollowing }.map { it.id }.toSet(),
+        FriendsMockData.initialFollowingIds,
     )
     val wishInteractions = remember { WishInteractionState() }
     val homeViewModel = remember {
@@ -92,6 +93,15 @@ fun MainNavigation(
     }
     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
 
+    val viewerFeed = homeState.copy(followingIds = followState.followingIds)
+    androidx.compose.runtime.SideEffect { homeViewModel.updateFollowing(followState.followingIds) }
+    androidx.compose.runtime.LaunchedEffect(currentRoute) {
+        if (currentRoute == LikedDetailRoute) while (true) {
+            homeViewModel.updateClock()
+            kotlinx.coroutines.delay(60_000)
+        }
+    }
+    val readable = homeState.allWishes.filter(viewerFeed::canRead)
     fun selectTab(tab: MainTab) {
         if (currentRoute == tab.route) return
         navController.navigate(tab.route, navOptions {
@@ -155,11 +165,18 @@ fun MainNavigation(
             composable(MainTab.My.route) {
                 BackHandler(enabled = currentRoute == MainTab.My.route) { selectTab(MainTab.Home) }
                 MyPageScreen(
-                    data = MyPageMockData.sample.copy(followingCount = followState.followingIds.size),
+                    data = MyPageMockData.sample.copy(followingCount = followState.followingIds.size,
+                        votes = MyPageMockData.sample.votes.mapNotNull { row ->
+                            homeState.allWishes.find { it.id == row.feedWishId }?.let { row.copy(isAccessible = viewerFeed.canRead(it)) }
+                        },
+                        wishes = MyPageMockData.sample.wishes.filter { row -> readable.any { it.id == row.feedWishId } } +
+                            readable.filter { it.authorUserId == com.example.buyorbye.ui.home.MockViewerId }.map {
+                                com.example.buyorbye.ui.my.MyPageWish(it.id, it.id, it.title, it.purchaseStatus.name)
+                            }),
                     showBottomNavigation = false,
                     onPointsClick = { navController.navigate(PointsRoute) },
                     onReviewClick = { myWishId ->
-                        if (PurchaseReviewMockData.forMyWishId(myWishId) != null) {
+                        if (PurchaseReviewMockData.forMyWishId(myWishId) != null || readable.any { it.id == myWishId && it.authorUserId == com.example.buyorbye.ui.home.MockViewerId }) {
                             snackbar.currentSnackbarData?.dismiss()
                             navController.navigate("review/${Uri.encode(myWishId)}")
                         } else {
@@ -168,7 +185,7 @@ fun MainNavigation(
                         }
                     },
                     onWishClick = { wishId ->
-                        if (homeState.allWishes.any { it.id == wishId }) {
+                        if (readable.any { it.id == wishId }) {
                             navController.navigate("my_detail/${Uri.encode(wishId)}")
                         }
                     },
@@ -189,7 +206,7 @@ fun MainNavigation(
             composable(MyDetailRoute,
                 arguments = listOf(navArgument("wishId") { type = NavType.StringType })) { entry ->
                 val wishId = entry.arguments?.getString("wishId").orEmpty()
-                if (homeState.allWishes.any { it.id == wishId }) {
+                if (readable.any { it.id == wishId }) {
                     HomeFlow(
                         onNewWishClick = onNewWishClick,
                         onWishClick = onWishClick,
@@ -208,14 +225,14 @@ fun MainNavigation(
                     homeState.visibleCommentsByWishId[wish.id].orEmpty()
                         .filter { it.isOwnedByCurrentUser }
                         .map { comment ->
-                            OwnedCommentUiData(comment.id, wish, comment.content)
+                            OwnedCommentUiData(comment.id, wish.copy(isAccessible = viewerFeed.canRead(wish)), comment.content)
                         }
                 }
                 MyCommentsScreen(
                     comments = comments,
                     onBack = { navController.popBackStack() },
                     onCommentClick = { wishId ->
-                        if (homeState.allWishes.any { it.id == wishId }) {
+                        if (readable.any { it.id == wishId }) {
                             navController.navigate("my_detail/${Uri.encode(wishId)}")
                         }
                     },
@@ -225,11 +242,13 @@ fun MainNavigation(
             }
             composable(LikedRoute) {
                 LikedScreen(
-                    wishes = homeState.allWishes.filter { it.id in wishInteractions.likedIds },
+                    wishes = homeState.allWishes.filter { it.id in wishInteractions.likedIds }
+                        .sortedWith(compareByDescending<com.example.buyorbye.data.feed.Wish> { it.createdAt }.thenBy { it.id })
+                        .map { it.copy(isAccessible = viewerFeed.canRead(it), isLikedByCurrentUser = true) },
                     referenceTime = homeState.referenceTime,
                     onBack = { navController.popBackStack() },
                     onWishClick = { wishId ->
-                        if (homeState.allWishes.any { it.id == wishId }) {
+                        if (readable.any { it.id == wishId }) {
                             navController.navigate("liked_detail/${Uri.encode(wishId)}")
                         }
                     },
@@ -238,7 +257,7 @@ fun MainNavigation(
             composable(LikedDetailRoute,
                 arguments = listOf(navArgument("wishId") { type = NavType.StringType })) { entry ->
                 val wishId = entry.arguments?.getString("wishId").orEmpty()
-                val wish = homeState.allWishes.firstOrNull { it.id == wishId }
+                val wish = readable.firstOrNull { it.id == wishId }
                 if (wish != null) {
                     WishDetailRoute(
                         uiState = WishDetailUiState(wish,
@@ -258,10 +277,10 @@ fun MainNavigation(
                 }
             }
             composable(NotInterestedRoute) {
-                NotInterestedScreen(
-                    wishes = homeState.allWishes.filter { it.id in wishInteractions.hiddenIds },
+                HiddenWishesContent(
+                    entries = viewerFeed.mockHiddenEntries(wishInteractions.hiddenIds),
                     onBack = { navController.popBackStack() },
-                    onRestore = wishInteractions::restore,
+                    onRestore = { wishInteractions.restore(it.wishId) },
                     referenceTime = homeState.referenceTime,
                 )
             }
@@ -292,7 +311,15 @@ fun MainNavigation(
             ) { entry ->
                 val myWishId = entry.arguments?.getString("myWishId").orEmpty()
                 val product = PurchaseReviewMockData.forMyWishId(myWishId)
-                if (product != null) {
+                val owned = homeState.allWishes.find { it.id == myWishId && it.authorUserId == com.example.buyorbye.ui.home.MockViewerId }
+                if (owned != null) {
+                    PurchaseReviewScreen(com.example.buyorbye.ui.review.PurchaseReviewProduct(owned.title,
+                        "Buy ${owned.buyVotes} · Bye ${owned.byeVotes}"), onBack = { navController.popBackStack() },
+                        initial = homeViewModel.review(owned.id), onSubmit = {
+                            homeViewModel.saveReview(owned.id, it)
+                            navController.popBackStack()
+                        })
+                } else if (product != null) {
                     PurchaseReviewScreen(product, onBack = { navController.popBackStack() })
                 } else {
                     LaunchedEffect(myWishId) {

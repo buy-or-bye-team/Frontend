@@ -49,6 +49,7 @@ class HomeFeedScreenTest {
         var state by mutableStateOf(
             HomeFeedUiState(
                 allWishes = repository.getWishes(),
+                followingIds = setOf("mina", "joon"),
                 referenceTime = repository.referenceTime,
             ),
         )
@@ -60,7 +61,7 @@ class HomeFeedScreenTest {
                     uiState = state,
                     onNewWishClick = { newClicks++ },
                     onWishClick = {},
-                    onScopeSelected = { state = state.copy(selectedScope = it) },
+                    onTabSelected = { state = state.copy(selectedTab = it) },
                     onCategorySelected = { state = state.copy(selectedCategory = it) },
                     onSortClick = {},
                     onVote = { _, _ -> },
@@ -69,20 +70,20 @@ class HomeFeedScreenTest {
         }
 
         composeRule.onNodeWithText("Buy or Bye").assertIsDisplayed()
-        composeRule.onNodeWithText("2 wishes").assertIsDisplayed()
+        composeRule.onNodeWithText("3 wishes").assertIsDisplayed()
         composeRule.onNodeWithText("AirPods Pro (2nd gen)").assertIsDisplayed()
         composeRule.onAllNodesWithTag("wish_unified_style", useUnmergedTree = true)
-            .assertCountEquals(2)
-        composeRule.onNodeWithTag("scope_Public").assertIsSelected()
+            .assertCountEquals(3)
+        composeRule.onNodeWithTag("scope_All").assertIsSelected()
         composeRule.onNodeWithTag("new_wish").performClick()
         composeRule.runOnIdle { assertEquals(1, newClicks) }
 
-        composeRule.onNodeWithTag("scope_Friends").performClick()
+        composeRule.onNodeWithTag("scope_Following").performClick()
         composeRule.onNodeWithText("2 wishes").assertIsDisplayed()
-        composeRule.onNodeWithText("Wireless headphones").assertIsDisplayed()
+        composeRule.onNodeWithText("Budget robot vacuum").assertIsDisplayed()
         composeRule.onAllNodesWithTag("wish_unified_style", useUnmergedTree = true)
             .assertCountEquals(2)
-        composeRule.onNodeWithTag("scope_Friends").assertIsSelected()
+        composeRule.onNodeWithTag("scope_Following").assertIsSelected()
 
         composeRule.onNodeWithTag("category_row").performScrollToNode(hasText("Hobby"))
         composeRule.onNodeWithText("Hobby").assertIsDisplayed()
@@ -102,6 +103,7 @@ class HomeFeedScreenTest {
         var state by mutableStateOf(
             HomeFeedUiState(
                 allWishes = repository.getWishes(),
+                followingIds = setOf("mina", "joon"),
                 referenceTime = repository.referenceTime,
             ),
         )
@@ -115,7 +117,7 @@ class HomeFeedScreenTest {
                     onNewWishClick = {},
                     onWishClick = { cardClicks++ },
                     onAuthorClick = { authorIds += it },
-                    onScopeSelected = { state = state.copy(selectedScope = it) },
+                    onTabSelected = { state = state.copy(selectedTab = it) },
                     onCategorySelected = { state = state.copy(selectedCategory = it) },
                     onSortClick = {},
                     onVote = { id, choice ->
@@ -146,9 +148,9 @@ class HomeFeedScreenTest {
             .assertIsSelected()
         composeRule.runOnIdle { assertEquals(1, cardClicks) }
 
-        composeRule.onNodeWithTag("scope_Friends").performClick()
-        composeRule.onNodeWithText("Buy 60%").assertIsDisplayed()
-        composeRule.onNodeWithText("Bye 40%").assertIsDisplayed()
+        composeRule.onNodeWithTag("scope_Following").performClick()
+        composeRule.onNodeWithText("Buy 61%").assertIsDisplayed()
+        composeRule.onNodeWithText("Bye 39%").assertIsDisplayed()
         composeRule.onNodeWithTag("wish_card_${MockFeedRepository.ROBOT_VACUUM_ID}")
             .performScrollTo()
             .assertIsDisplayed()
@@ -167,7 +169,8 @@ class HomeFeedScreenTest {
         val repository = MockFeedRepository(clock)
         val id = MockFeedRepository.AIRPODS_ID
         var state by mutableStateOf(HomeFeedUiState(
-            allWishes = repository.getWishes(), referenceTime = repository.referenceTime))
+            allWishes = repository.getWishes(),
+                followingIds = setOf("mina", "joon"), referenceTime = repository.referenceTime))
         composeRule.setContent {
             BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
                 Box(Modifier.width(280.dp)) {
@@ -175,7 +178,7 @@ class HomeFeedScreenTest {
                         uiState = state,
                         onNewWishClick = {},
                         onWishClick = {},
-                        onScopeSelected = { state = state.copy(selectedScope = it) },
+                        onTabSelected = { state = state.copy(selectedTab = it) },
                         onCategorySelected = { state = state.copy(selectedCategory = it) },
                         onSortClick = {},
                         onVote = { wishId, choice ->
@@ -185,7 +188,7 @@ class HomeFeedScreenTest {
                 }
             }
         }
-        val startTags = listOf("scope_Public", "category_All", "sort_button", "wish_card_$id")
+        val startTags = listOf("scope_All", "category_All", "sort_button", "wish_card_$id")
         val starts = startTags.map { composeRule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.left }
         starts.forEach { assertEquals(starts.first(), it, 1f) }
 

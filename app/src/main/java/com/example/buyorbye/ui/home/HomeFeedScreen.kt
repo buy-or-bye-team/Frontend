@@ -1,5 +1,7 @@
 package com.example.buyorbye.ui.home
 
+import com.example.buyorbye.ui.friends.FriendsMockData
+import com.example.buyorbye.ui.follow.rememberFollowState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,7 +52,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.buyorbye.R
 import com.example.buyorbye.data.feed.FeedCategoryFilter
-import com.example.buyorbye.data.feed.FeedScope
 import com.example.buyorbye.data.feed.FeedSortOption
 import com.example.buyorbye.data.feed.VoteChoice
 import com.example.buyorbye.data.feed.read.WishReadMetadata
@@ -73,7 +74,7 @@ fun HomeFeedRoute(
     viewModel: HomeFeedViewModel = viewModel(factory = HomeFeedViewModel.Factory),
     listState: LazyListState = rememberLazyListState(),
     onAuthorClick: (String) -> Unit = {},
-    followState: FollowState = FollowState(emptySet()),
+    followState: FollowState = rememberFollowState(FriendsMockData.initialFollowingIds),
     wishInteractions: WishInteractionState = WishInteractionState(),
     onReportFeedback: (String) -> Unit = {},
 ) {
@@ -88,11 +89,11 @@ fun HomeFeedRoute(
     }
 
     HomeFeedScreen(
-        uiState = uiState,
+        uiState = uiState.copy(followingIds = followState.followingIds),
         onNewWishClick = onNewWishClick,
         onWishClick = onWishClick,
         onAuthorClick = onAuthorClick,
-        onScopeSelected = viewModel::onScopeSelected,
+        onTabSelected = viewModel::onTabSelected,
         onCategorySelected = viewModel::onCategorySelected,
         onSortClick = { isSortSheetVisible = true },
         onVote = viewModel::onVote,
@@ -143,7 +144,7 @@ fun HomeFeedScreen(
     uiState: HomeFeedUiState,
     onNewWishClick: (() -> Unit)?,
     onWishClick: ((String) -> Unit)?,
-    onScopeSelected: (FeedScope) -> Unit,
+    onTabSelected: (HomeTab) -> Unit,
     onCategorySelected: (FeedCategoryFilter) -> Unit,
     onSortClick: () -> Unit,
     onVote: ((String, VoteChoice) -> Unit)?,
@@ -157,7 +158,7 @@ fun HomeFeedScreen(
     onMenuDismiss: () -> Unit = {},
     onLikeClick: (String) -> Unit = {},
     onHideClick: (String) -> Unit = {},
-    onReportClick: (String) -> Unit = {},
+    onReportClick: ((String) -> Unit)? = null,
     readOnly: Boolean = false,
     readMetadataByWishId: Map<String, WishReadMetadata> = emptyMap(),
     readDisplay: FirebaseHomeDisplay? = null,
@@ -176,10 +177,13 @@ fun HomeFeedScreen(
     onServerFollowClick: ((String) -> Unit)? = null,
     followEnabledByWishId: Map<String, Boolean> = emptyMap(),
     followMessagesByWishId: Map<String, String?> = emptyMap(),
+    hideMessagesByWishId: Map<String, String> = emptyMap(),
+    canHide: ((String) -> Boolean)? = null,
 ) {
     require(if (readOnly) (onVote == null || allowVoteInReadOnly) &&
         (allowReadOnlyDetail == (onWishClick != null))
         else onNewWishClick != null && onWishClick != null && onVote != null)
+    val noFollowing = uiState.selectedTab == HomeTab.Following && uiState.followingIds.isEmpty()
     val visibleWishes = if (readOnly) uiState.visibleWishes
         else uiState.visibleWishes.filterNot { it.id in wishInteractions.hiddenIds }
     Column(
@@ -203,7 +207,7 @@ fun HomeFeedScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "scope") { ScopeFilterRow(uiState.selectedScope, onScopeSelected) }
+            item(key = "scope") { ScopeFilterRow(uiState.selectedTab, onTabSelected) }
             item(key = "category") { CategoryFilterRow(uiState.selectedCategory, onCategorySelected) }
             item(key = "sort") {
                 SortRow(uiState.selectedSort, visibleWishes.size, onSortClick)
@@ -228,8 +232,8 @@ fun HomeFeedScreen(
                                 if (onRetry != null) Button(onClick = onRetry) { Text("Retry") }
                             }
                             FirebaseHomeDisplay.AllInvalid -> Text("Feed data could not be displayed.", color = SecondaryText)
-                            FirebaseHomeDisplay.FilterEmpty -> Text("No wishes match this filter.", color = SecondaryText)
-                            FirebaseHomeDisplay.Empty -> Text("No accessible wishes yet.", color = SecondaryText)
+                            FirebaseHomeDisplay.FilterEmpty -> Text(if (noFollowing) "Follow people to see their wishes here." else "No wishes match this filter.", color = SecondaryText)
+                            FirebaseHomeDisplay.Empty -> Text(if (noFollowing) "Follow people to see their wishes here." else "No accessible wishes yet.", color = SecondaryText)
                             else -> Unit
                         }
                     }
@@ -243,7 +247,7 @@ fun HomeFeedScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = stringResource(R.string.home_empty_feed),
+                            text = if (noFollowing) "Follow people to see their wishes here." else stringResource(R.string.home_empty_feed),
                             color = SecondaryText,
                             style = TextStyle(
                                 fontFamily = Inter,
@@ -278,11 +282,16 @@ fun HomeFeedScreen(
                         onMenuDismiss = onMenuDismiss,
                         onLikeClick = { onLikeClick(wish.id) },
                         onHideClick = { onHideClick(wish.id) },
-                        onReportClick = { onReportClick(wish.id) },
+                        allowServerHide = readOnly && canHide != null,
+                        hideEnabled = canHide?.invoke(wish.id) ?: !readOnly,
+                        hideMessage = hideMessagesByWishId[wish.id],
+                        onReportClick = { onReportClick?.invoke(wish.id) },
+                        allowServerReport = readOnly && onReportClick != null,
                         readOnly = readOnly,
                         readMetadata = readMetadataByWishId[wish.id],
                         allowReadOnlyDetail = allowReadOnlyDetail,
-                        voteEnabled = if (readOnly) voteEnabledByWishId[wish.id] == true else true,
+                        voteEnabled = !wish.authorUserId.isNullOrBlank() && wish.authorUserId != uiState.viewerId &&
+                            (!readOnly || voteEnabledByWishId[wish.id] == true),
                         voteMessage = if (readOnly) voteMessagesByWishId[wish.id] else null,
                         allowLikeInReadOnly = allowLikeInReadOnly,
                         likeEnabled = if (readOnly) likeEnabledByWishId[wish.id] == true else true,
@@ -337,16 +346,16 @@ private fun HomeAppBar(onNewWishClick: (() -> Unit)?, readOnly: Boolean) {
 
 @Composable
 private fun ScopeFilterRow(
-    selectedScope: FeedScope,
-    onScopeSelected: (FeedScope) -> Unit,
+    selectedTab: HomeTab,
+    onTabSelected: (HomeTab) -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        FeedScope.entries.forEach { scope ->
-            val selected = scope == selectedScope
+        HomeTab.entries.forEach { scope ->
+            val selected = scope == selectedTab
             Box(
                 modifier = Modifier
                     .height(32.dp)
@@ -357,14 +366,14 @@ private fun ScopeFilterRow(
                     .selectable(
                         selected = selected,
                         role = Role.RadioButton,
-                        onClick = { onScopeSelected(scope) },
+                        onClick = { onTabSelected(scope) },
                     )
                     .padding(horizontal = 16.dp)
                     .testTag("scope_${scope.name}"),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = scope.label(),
+                    text = scope.name,
                     color = if (selected) Color.White else SecondaryText,
                     style = TextStyle(
                         fontFamily = Inter,
@@ -482,14 +491,6 @@ private fun SortRow(
         )
     }
 }
-
-@Composable
-private fun FeedScope.label(): String = stringResource(
-    when (this) {
-        FeedScope.Public -> R.string.scope_public
-        FeedScope.Friends -> R.string.scope_friends
-    },
-)
 
 @Composable
 private fun FeedCategoryFilter.label(): String = stringResource(

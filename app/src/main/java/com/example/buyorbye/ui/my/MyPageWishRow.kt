@@ -38,6 +38,7 @@ internal fun MyPageWishRow(
     wish: MyPageWish,
     onReviewClick: (() -> Unit)? = null,
     onWishClick: (() -> Unit)? = null,
+    showReview: Boolean = true,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().height(72.dp)
@@ -66,20 +67,22 @@ internal fun MyPageWishRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(8.dp))
-        Box(
-            modifier = Modifier.width(72.dp).height(31.dp)
-                .background(Color.White, RoundedCornerShape(10.dp))
-                .border(1.dp, ReviewBorder, RoundedCornerShape(10.dp))
-                .then(onReviewClick?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier)
-                .testTag("my_review_${wish.id}"),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                "Review",
-                color = ReviewText,
-                style = TextStyle(fontFamily = Inter, fontSize = 12.sp, fontWeight = FontWeight.Medium),
-            )
+        if (showReview) {
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier.width(72.dp).height(31.dp)
+                    .background(Color.White, RoundedCornerShape(10.dp))
+                    .border(1.dp, ReviewBorder, RoundedCornerShape(10.dp))
+                    .then(onReviewClick?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier)
+                    .testTag("my_review_${wish.id}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "Review",
+                    color = ReviewText,
+                    style = TextStyle(fontFamily = Inter, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                )
+            }
         }
     }
 }

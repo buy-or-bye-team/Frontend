@@ -26,6 +26,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -52,14 +54,29 @@ fun MyCommentsScreen(
     onCommentClick: (String) -> Unit,
     onDelete: (String, String) -> DeletedCommentSnapshot? = { _, _ -> null },
     onUndoDelete: (DeletedCommentSnapshot) -> Boolean = { false },
+    serverDelete: ((OwnedCommentUiData) -> Unit)? = null,
+    deleteEnabled: (OwnedCommentUiData) -> Boolean = { true },
+    serverMessage: String? = null,
+    undoSequence: Int? = null,
+    serverUndo: () -> Unit = {},
+    expireUndo: () -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val undo = rememberUpdatedState(serverUndo)
+    val expire = rememberUpdatedState(expireUndo)
+    LaunchedEffect(undoSequence) {
+        if (undoSequence != null) {
+            if (snackbar.showSnackbar("Comment deleted.", "Undo", duration = SnackbarDuration.Short) ==
+                SnackbarResult.ActionPerformed) undo.value() else expire.value()
+        }
+    }
     Scaffold(containerColor = Color.White, snackbarHost = { SnackbarHost(snackbar) },
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
             .testTag("my_comments_screen")) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             MySubscreenTopBar("My comments", onBack)
+            serverMessage?.let { Text(it, modifier = Modifier.padding(horizontal = 16.dp)) }
             Text("${comments.size} comments", color = listSecondary, style = listText(12),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
                     .testTag("my_comments_count"))
@@ -69,16 +86,16 @@ fun MyCommentsScreen(
                 }
             } else {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-                    items(comments, key = { it.commentId }) { comment ->
+                    items(comments, key = { "${it.wish.id}/${it.commentId}" }) { comment ->
                         Column(Modifier.fillMaxWidth().testTag("my_comment_${comment.commentId}")
                             .padding(top = 15.dp)) {
                             Row(Modifier.fillMaxWidth().testTag("comment_product_${comment.commentId}")
-                                .clickable(role = Role.Button) {
+                                .clickable(enabled = comment.wish.isAccessible, role = Role.Button) {
                                 onCommentClick(comment.wish.id)
                             }, verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 WishThumbnail(comment.wish, 28.dp)
-                                Text(comment.wish.title, color = listPrimary,
+                                Text(comment.wish.title + if (comment.wish.isAccessible) "" else " · Locked", color = listPrimary,
                                     style = listText(13, FontWeight.Medium), maxLines = 1,
                                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 val result = comment.wish.votePercentages()
@@ -91,7 +108,7 @@ fun MyCommentsScreen(
                             Spacer(Modifier.height(8.dp))
                             Text(comment.content, color = listPrimary, style = listText(14),
                                 modifier = Modifier.fillMaxWidth().background(Color(0xFFFFE5F3), RoundedCornerShape(10.dp))
-                                    .clickable(role = Role.Button) { onCommentClick(comment.wish.id) }
+                                    .clickable(enabled = comment.wish.isAccessible, role = Role.Button) { onCommentClick(comment.wish.id) }
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
                                     .testTag("comment_bubble_${comment.commentId}"))
                             Spacer(Modifier.height(8.dp))
@@ -99,7 +116,11 @@ fun MyCommentsScreen(
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Spacer(Modifier.weight(1f))
                                 Text("Delete", color = listMuted, style = listText(12, FontWeight.Medium),
-                                    modifier = Modifier.clickable(role = Role.Button) {
+                                    modifier = Modifier.clickable(enabled = comment.wish.isAccessible && comment.wish.purchaseStatus == com.example.buyorbye.data.feed.PurchaseStatus.Voting && deleteEnabled(comment), role = Role.Button) {
+                                        if (serverDelete != null) {
+                                            serverDelete(comment)
+                                            return@clickable
+                                        }
                                         val deleted = onDelete(comment.wish.id, comment.commentId)
                                             ?: return@clickable
                                         scope.launch {

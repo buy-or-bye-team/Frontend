@@ -83,7 +83,7 @@ internal fun AlertsNotificationRow(
                 }
                 Text(message, color = Primary, style = rowStyle(13, FontWeight.Normal),
                     modifier = Modifier.weight(1f).testTag("alert_message_${alert.id}"))
-                if (alert.kind == AlertKind.Result) {
+                if (alert.resultDetail != null) {
                     ResultChevron(
                         expanded = expanded,
                         modifier = Modifier.testTag("alert_chevron_${alert.id}"),

@@ -37,7 +37,7 @@ class WishReadMapperTest {
         val legacy = map()!!
         assertNull(legacy.metadata.likeCount)
         assertNull(legacy.metadata.isLiked)
-        assertNull(legacy.metadata.status)
+        assertEquals(WishReadStatus.Voting, legacy.metadata.status)
         assertEquals("USD", legacy.wish.currencyCode)
         assertNull(legacy.wish.endsAt)
     }

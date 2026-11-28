@@ -3,15 +3,21 @@ package com.example.buyorbye.data.auth
 import com.example.buyorbye.data.model.NicknameDto
 import com.example.buyorbye.data.model.PointHistoryDto
 import com.example.buyorbye.data.model.UserDto
+import com.example.buyorbye.data.feed.read.ReadSnapshot
+import com.example.buyorbye.data.feed.read.trySendSnapshotOrClose
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Transaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
 /** Selected Backend email authentication and session operations. Never used by the Mock default path. */
@@ -119,27 +125,47 @@ class FirebaseAuthRepository(
         auth.signOut()
     }
 
-    override fun observeCurrentUser(): Flow<UserDto?> = callbackFlow {
+    override fun observeCurrentUser(): Flow<UserDto?> = flow {
         val uid = getCurrentUserId()
-        if (uid == null) {
-            trySend(null)
-            close()
-            return@callbackFlow
-        }
+        if (uid == null) emit(null)
+        else emitAll(profileSnapshots(uid, serverOnly = false).map { it.value })
+    }
 
-        val listener = usersCollection.document(uid).addSnapshotListener { snapshot, error ->
+    /** One user document supplies the balance and both relationship arrays at the same revision. */
+    internal fun observeProfileSnapshots(uid: String): Flow<ReadSnapshot<UserDto?>> =
+        profileSnapshots(uid, serverOnly = true)
+
+    private fun profileSnapshots(uid: String, serverOnly: Boolean): Flow<ReadSnapshot<UserDto?>> = callbackFlow {
+        check(uid.isNotBlank() && uid == getCurrentUserId())
+        val metadata = if (serverOnly) MetadataChanges.INCLUDE else MetadataChanges.EXCLUDE
+        val listener = usersCollection.document(uid).addSnapshotListener(metadata) { snapshot, error ->
+            if (uid != getCurrentUserId()) {
+                close(IllegalStateException("Authentication changed."))
+                return@addSnapshotListener
+            }
             if (error != null) {
                 close(error)
                 return@addSnapshotListener
             }
-            if (snapshot == null || !snapshot.exists()) {
-                trySend(null)
+            if (snapshot == null) {
+                close(IllegalStateException("Missing profile snapshot."))
+                return@addSnapshotListener
+            }
+            val cached = snapshot.metadata.isFromCache
+            val pending = snapshot.metadata.hasPendingWrites()
+            if (serverOnly && (cached || pending)) {
+                trySendSnapshotOrClose(ReadSnapshot(null, cached, pending))
                 return@addSnapshotListener
             }
             try {
-                trySend(FirebaseUserProfileValidator.fromDocument(snapshot.get("points"), uid) {
+                val profile = if (snapshot.exists()) FirebaseUserProfileValidator.fromDocument(snapshot.get("points"), uid) {
+                    for (field in listOf("followingIds", "followerIds")) {
+                        val ids = snapshot.get(field)
+                        require(ids == null || ids is List<*> && ids.all { it is String })
+                    }
                     snapshot.toObject(UserDto::class.java)
-                })
+                } else null
+                trySendSnapshotOrClose(ReadSnapshot(profile, cached, pending))
             } catch (invalidProfile: Exception) {
                 close(invalidProfile)
             }

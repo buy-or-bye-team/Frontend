@@ -32,13 +32,12 @@ class FirebaseWishDetailReadRepository(
             return flowOf(WishDetailReadState.Error(WishReadSource.Authentication))
         val wish = wishGateway.observeWishById(wishId).tag(WishReadSource.Wishes)
         val votes = wishGateway.observeUserVotes(userId).tag(WishReadSource.Votes)
-        val hidden = wishGateway.observeHiddenWishIds(userId).tag(WishReadSource.Hidden)
         val following = wishGateway.observeFollowingIds(userId).tag(WishReadSource.Following)
-        return combine(wish, votes, hidden, following) { w, v, h, f ->
+        return combine(wish, votes, following) { w, v, f ->
             if (wishGateway.authenticatedUserId != userId) return@combine WishDetailReadState.Error(WishReadSource.Authentication)
-            if (w.fromCache || v.fromCache || h.fromCache || f.fromCache ||
+            if (w.fromCache || v.fromCache || f.fromCache ||
                 w.hasPendingWrites || w.value?.hasPendingWrites == true ||
-                h.hasPendingWrites || f.hasPendingWrites ||
+                f.hasPendingWrites ||
                 (v.hasPendingWrites && v.value.none { it.hasPendingWrites }) ||
                 v.value.any { it.documentId == wishId && it.hasPendingWrites }) {
                 return@combine WishDetailReadState.Loading
@@ -54,7 +53,7 @@ class FirebaseWishDetailReadRepository(
             val mapped = WishReadMapper.map(document, userId, votesByWish[document.documentId])
                 ?: return@combine WishDetailReadState.Invalid
             if (!WishReadAccessPolicy.canRead(mapped.wish.scope, mapped.wish.authorUserId,
-                    userId, f.value, h.value, mapped.wish.id)) WishDetailReadState.Restricted
+                    userId, f.value, mapped.wish.id)) WishDetailReadState.Restricted
             else WishDetailReadState.Content(mapped)
         }.onStart { emit(WishDetailReadState.Loading) }
             .catch { error ->

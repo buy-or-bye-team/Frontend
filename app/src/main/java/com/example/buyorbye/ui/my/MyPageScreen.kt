@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.buyorbye.ui.theme.BuyOrByeTheme
 import com.example.buyorbye.ui.theme.BalanceCardBackground
+import com.example.buyorbye.ui.profile.ProfileReviewRow
 import com.example.buyorbye.ui.theme.Inter
 import com.example.buyorbye.ui.components.ActionMenuItem
 import com.example.buyorbye.ui.components.ActionPopupMenu
@@ -61,7 +62,7 @@ private val LightBorder = Color(0xFFE5E7EB)
 private val StatsBackground = Color(0xFFF9FAFB)
 private val Pink = Color(0xFFFF008C)
 
-private enum class MyPageTab { Wishes, Votes }
+private enum class MyPageTab(val label: String) { Wishes("My wishes"), Votes("My votes"), Reviews("Reviews") }
 private enum class BottomItem { Home, Friends, Alerts, My }
 
 @Composable
@@ -78,10 +79,11 @@ fun MyPageScreen(
     onNotInterestedClick: (() -> Unit)? = null,
     onFollowersClick: (() -> Unit)? = null,
     onFollowingClick: (() -> Unit)? = null,
+    showUnavailableActions: Boolean = true,
 ) {
     MyPageContent(data, modifier, MyPageTab.Wishes, showBottomNavigation, onPointsClick, onReviewClick,
         onWishClick, onLogoutClick, onMyCommentsClick, onLikedClick, onNotInterestedClick,
-        onFollowersClick, onFollowingClick)
+        onFollowersClick, onFollowingClick, showUnavailableActions)
 }
 
 @Composable
@@ -99,6 +101,7 @@ private fun MyPageContent(
     onNotInterestedClick: (() -> Unit)?,
     onFollowersClick: (() -> Unit)? = null,
     onFollowingClick: (() -> Unit)? = null,
+    showUnavailableActions: Boolean = true,
 ) {
     var selectedTabName by rememberSaveable { mutableStateOf(initialTab.name) }
     val selectedTab = MyPageTab.valueOf(selectedTabName)
@@ -118,23 +121,30 @@ private fun MyPageContent(
             Spacer(Modifier.height(12.dp))
             MyStats(data, onFollowersClick, onFollowingClick)
             Spacer(Modifier.height(12.dp))
-            MyPointShortcut(data.balance, onPointsClick)
+            MyPointShortcut(data.balance, onPointsClick, showUnavailableActions || onPointsClick != null)
             Spacer(Modifier.height(12.dp))
-            MyTabs(selectedTab, onSelect = { selectedTabName = it.name })
+            MyTabs(selectedTab, showReviews = data.reviews != null, onSelect = { selectedTabName = it.name })
             Spacer(Modifier.height(12.dp))
             if (selectedTab == MyPageTab.Wishes) {
+                if (data.wishes.isEmpty()) Text("No wishes to show.", color = Secondary)
                 data.wishes.forEachIndexed { index, wish ->
                     MyPageWishRow(wish,
+                        showReview = showUnavailableActions || onReviewClick != null,
                         onReviewClick = onReviewClick?.let { callback -> { callback(wish.id) } },
                         onWishClick = onWishClick?.let { callback -> { callback(wish.feedWishId) } })
                     if (index < data.wishes.lastIndex) Spacer(Modifier.height(12.dp))
                 }
+            } else if (selectedTab == MyPageTab.Reviews) {
+                val reviews = data.reviews.orEmpty()
+                if (reviews.isEmpty()) Text("No confirmed purchase results to show.", color = Secondary)
+                reviews.forEach { review -> ProfileReviewRow(review) }
             } else {
                 data.votes.forEachIndexed { index, vote ->
                     MyPageVoteRow(vote,
-                        onWishClick?.let { callback -> { callback(vote.feedWishId) } })
+                        onWishClick?.takeIf { vote.isAccessible }?.let { callback -> { callback(vote.feedWishId) } })
                     if (index < data.votes.lastIndex) Spacer(Modifier.height(12.dp))
                 }
+                if (data.votes.isEmpty()) Text("No voted wishes to show.", color = Secondary)
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -215,7 +225,7 @@ private fun MyProfile(profile: MyPageProfile) {
         Spacer(Modifier.width(14.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(profile.nickname, color = Primary, style = myStyle(18, FontWeight.Bold))
-            Text(profile.bio, color = Muted, style = myStyle(12, FontWeight.Normal))
+            if (profile.bio.isNotBlank()) Text(profile.bio, color = Muted, style = myStyle(12, FontWeight.Normal))
         }
     }
 }
@@ -253,7 +263,7 @@ private fun MyStat(count: Int, label: String, modifier: Modifier, tag: String,
 }
 
 @Composable
-private fun MyPointShortcut(balance: String, onPointsClick: (() -> Unit)?) {
+private fun MyPointShortcut(balance: String, onPointsClick: (() -> Unit)?, showHistory: Boolean) {
     Row(
         modifier = Modifier.fillMaxWidth().height(65.dp)
             .background(BalanceCardBackground, RoundedCornerShape(12.dp))
@@ -268,15 +278,15 @@ private fun MyPointShortcut(balance: String, onPointsClick: (() -> Unit)?) {
                 modifier = Modifier.testTag("my_balance"))
         }
         Spacer(Modifier.weight(1f))
-        Text("History >", color = Primary, style = myStyle(12, FontWeight.Medium),
+        if (showHistory) Text("History >", color = Primary, style = myStyle(12, FontWeight.Medium),
             modifier = Modifier.testTag("my_history"))
     }
 }
 
 @Composable
-private fun MyTabs(selected: MyPageTab, onSelect: (MyPageTab) -> Unit) {
+private fun MyTabs(selected: MyPageTab, showReviews: Boolean, onSelect: (MyPageTab) -> Unit) {
     Row(Modifier.fillMaxWidth().testTag("my_tabs")) {
-        MyPageTab.entries.forEach { tab ->
+        MyPageTab.entries.filter { it != MyPageTab.Reviews || showReviews }.forEach { tab ->
             val isSelected = selected == tab
             Box(
                 modifier = Modifier.weight(1f).height(39.dp)
@@ -286,7 +296,7 @@ private fun MyTabs(selected: MyPageTab, onSelect: (MyPageTab) -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (tab == MyPageTab.Wishes) "My wishes" else "My votes",
+                    tab.label,
                     color = if (isSelected) Primary else Muted,
                     style = myStyle(14, if (isSelected) FontWeight.Bold else FontWeight.Normal),
                 )
@@ -308,7 +318,7 @@ private fun MyPageVoteRow(vote: MyPageVote, onWishClick: (() -> Unit)? = null) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(vote.name, color = Primary, style = myStyle(14, FontWeight.Bold),
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text("My vote: ${vote.choice.name}", color = Secondary,
+            Text("My vote: ${vote.choice.name}" + if (vote.isAccessible) "" else " · Locked", color = Secondary,
                 style = myStyle(12, FontWeight.Normal))
         }
     }
@@ -331,7 +341,7 @@ private fun MyBottomNavigation() {
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 BottomIcon(item, color)
-                Text(item.name, color = color,
+                Text(if (item == BottomItem.Friends) "People" else item.name, color = color,
                     style = myStyle(11, if (active) FontWeight.SemiBold else FontWeight.Normal))
             }
         }

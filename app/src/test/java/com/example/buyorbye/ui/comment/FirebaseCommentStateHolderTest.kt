@@ -35,6 +35,40 @@ class FirebaseCommentStateHolderTest {
         assertTrue(holder.canMutate("author", "wish"))
     }
 
+    @Test fun existingRestoreIsSuccessfulWithoutWaitingForANewWrite() = runBlocking {
+        val repo = FakeRepository()
+        val holder = holder(repo)
+        holder.bind("author", "wish")
+        holder.delete("author", "wish", item("server-id", "old").comment)
+        holder.acknowledgeRead("author", "wish", content(emptyList()))
+        repo.nextRestore = CommentWriteResult.AlreadyRestored
+        holder.restore("author", "wish")
+        yield()
+        assertEquals(FirebaseCommentPhase.Success, holder.state.value.phase)
+        assertNull(holder.state.value.expectedRead)
+        assertNull(holder.state.value.undoSnapshot)
+    }
+
+    @Test fun withdrawnAccessClosesOldEditorAndExpiresPreviouslyOfferedUndo() = runBlocking {
+        val repo = FakeRepository()
+        val holder = holder(repo)
+        holder.bind("author", "wish")
+        val comment = item("server-id", "old").comment
+        holder.startEdit(comment)
+        holder.onDraftChange("edited")
+        holder.withdrawActions()
+        assertNull(holder.state.value.editingCommentId)
+        assertEquals("", holder.state.value.draft)
+        holder.delete("author", "wish", comment)
+        yield()
+        holder.acknowledgeRead("author", "wish", content(emptyList()))
+        assertTrue(holder.state.value.undoSnapshot != null)
+        holder.withdrawActions()
+        holder.restore("author", "wish")
+        assertNull(holder.state.value.undoSnapshot)
+        assertTrue(repo.calls.none { it.startsWith("restore") })
+    }
+
     @Test fun editPreservesIdentityAndFailureKeepsDraft() = runBlocking {
         val repo = FakeRepository()
         val holder = holder(repo)
@@ -118,6 +152,7 @@ class FirebaseCommentStateHolderTest {
         override val authenticatedUserId = "author"
         val calls = mutableListOf<String>()
         var createDeferred: CompletableDeferred<CommentWriteResult>? = null
+        var nextRestore: CommentWriteResult = CommentWriteResult.Restored
         var nextUpdate: CommentWriteResult = CommentWriteResult.Updated
         var nextDelete: CommentWriteResult = CommentWriteResult.Deleted(
             DeletedFirebaseComment("wish", "server-id", mapOf("commentId" to "server-id",
@@ -139,7 +174,7 @@ class FirebaseCommentStateHolderTest {
         }
         override suspend fun restore(userId: String, snapshot: DeletedFirebaseComment): CommentWriteResult {
             calls += "restore:${snapshot.commentId}:${snapshot.data["createdAt"]}"
-            return CommentWriteResult.Restored
+            return nextRestore
         }
     }
 }

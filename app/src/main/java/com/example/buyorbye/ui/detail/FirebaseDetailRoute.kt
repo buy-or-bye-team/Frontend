@@ -73,7 +73,10 @@ fun FirebaseDetailRoute(
     val voteUi by voteViewModel.state.collectAsStateWithLifecycle()
     val observedCommentUi by commentViewModel.state.collectAsStateWithLifecycle()
     val likeUi by likeViewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(uid, wishId) { viewModel.bind(uid, wishId) }
+    DisposableEffect(viewModel, uid, wishId) {
+        viewModel.bind(uid, wishId)
+        onDispose { viewModel.clear() }
+    }
     LaunchedEffect(uid, wishId) { commentViewModel.bind(uid, wishId) }
     val state = if (observed.uid == uid && observed.wishId == wishId) observed
         else FirebaseDetailUiState(uid = uid, wishId = wishId)
@@ -87,28 +90,44 @@ fun FirebaseDetailRoute(
             likeViewModel.acknowledgeRead(uid, it)
         }
     }
+    fun latestItem() = viewModel.uiState.value.takeIf { it.uid == uid && it.wishId == wishId }
+        ?.let { (it.detail as? WishDetailReadState.Content)?.item }
+    fun commentsOpen() = latestItem()?.acceptsNewParticipation == true && isSessionActive(uid) &&
+        viewModel.uiState.value.comments is CommentReadState.Content
+    val open = (state.detail as? WishDetailReadState.Content)?.item?.acceptsNewParticipation == true
+    LaunchedEffect(open, commentUi.phase) {
+        if (!open) commentViewModel.withdrawActions()
+    }
     when (val detail = state.detail) {
         is WishDetailReadState.Content -> FirebaseWishDetailContent(
             detail.item, state.comments, ::guardedBack,
+            summary = if (viewModel.hasSummarySession(uid)) state.summary else DetailSummary.Hidden,
+            onRequestSummary = viewModel::requestSummary,
             voteState = voteUi.forWish(wishId),
-            voteEnabled = isSessionActive(uid) && voteViewModel.canVote(uid, detail.item.wish),
+            voteEnabled = detail.item.acceptsNewParticipation && isSessionActive(uid) && voteViewModel.canVote(uid, detail.item.wish),
             onVote = { choice, comment ->
-                if (isSessionActive(uid)) voteViewModel.submit(uid, detail.item.wish, choice,
-                    comment, voterNickname, voterProfileUrl)
+                latestItem()?.takeIf { it.acceptsNewParticipation && isSessionActive(uid) }?.let {
+                    voteViewModel.submit(uid, it.wish, choice, comment, voterNickname, voterProfileUrl)
+                }
             },
             onVoteReadConfirmed = { voteViewModel.acknowledgeRead(uid, detail.item.wish) },
             likeEnabled = isSessionActive(uid) && likeViewModel.canToggle(uid, detail.item),
             likeMessage = if (likeUi.userId == uid) likeUi.forWish(wishId).message else null,
             onLike = { if (isSessionActive(uid)) likeViewModel.toggle(uid, detail.item) },
             commentState = commentUi,
-            commentEnabled = isSessionActive(uid) && state.comments is CommentReadState.Content &&
+            commentEnabled = open && isSessionActive(uid) && state.comments is CommentReadState.Content &&
                 commentViewModel.canMutate(uid, wishId),
             onCommentDraftChange = commentViewModel::onDraftChange,
-            onCommentSubmit = { commentViewModel.submit(uid, wishId, voterNickname, voterProfileUrl) },
-            onCommentStartEdit = commentViewModel::startEdit,
+            onCommentSubmit = {
+                val item = latestItem()
+                item != null && isSessionActive(uid) && viewModel.uiState.value.comments is CommentReadState.Content &&
+                    item.acceptsNewParticipation &&
+                    commentViewModel.submit(uid, wishId, voterNickname, voterProfileUrl)
+            },
+            onCommentStartEdit = { if (commentsOpen()) commentViewModel.startEdit(it) },
             onCommentCancelEdit = commentViewModel::cancelEdit,
-            onCommentDelete = { commentViewModel.delete(uid, wishId, it) },
-            onCommentUndo = { commentViewModel.restore(uid, wishId) },
+            onCommentDelete = { if (commentsOpen()) commentViewModel.delete(uid, wishId, it) },
+            onCommentUndo = { if (commentsOpen()) commentViewModel.restore(uid, wishId) },
             onCommentUndoExpired = commentViewModel::dismissUndo,
             onLogout = { if (commentViewModel.canLeave()) { deleteViewModel.invalidate(); onLogout() } },
             logoutEnabled = commentViewModel.canLeave(),

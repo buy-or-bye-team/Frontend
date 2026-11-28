@@ -1,14 +1,16 @@
 package com.example.buyorbye.ui.alerts
 
-enum class AlertKind { Result, Vote, Ending }
+enum class AlertKind { Result, Vote, Ending, Alert }
 
 data class AlertResultDetail(
     val bought: Boolean,
-    val rating: Int?,
+    val rating: Number?,
     val review: String,
     val voteMatch: String,
     val isVoteMatch: Boolean,
-)
+) {
+    val displayRating: Number? get() = rating?.takeIf { it.toDouble() > 0.0 }
+}
 
 data class AlertItem(
     val id: String,

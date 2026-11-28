@@ -21,6 +21,7 @@ interface FeedRepository {
     val referenceTime: Instant
 
     fun getWishes(): List<Wish>
+    fun setPurchaseStatus(wishId: String, status: PurchaseStatus)
 
     fun vote(wishId: String, choice: VoteChoice): List<Wish>
 
@@ -35,10 +36,14 @@ class MockFeedRepository(
     private val clock: Clock = Clock.systemUTC(),
 ) : FeedRepository {
 
-    override val referenceTime: Instant = clock.instant()
+    override val referenceTime: Instant get() = clock.instant()
 
     private var wishes = createMockWishes(referenceTime)
     private var nextCreatedWishId = 1L
+
+    override fun setPurchaseStatus(wishId: String, status: PurchaseStatus) {
+        wishes = wishes.map { if (it.id == wishId) it.copy(purchaseStatus = status) else it }
+    }
 
     override fun getWishes(): List<Wish> = wishes
 

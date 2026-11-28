@@ -63,6 +63,6 @@ class AuthFlowTest {
             composeRule.onAllNodesWithText("Buy or Bye").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Buy or Bye").assertIsDisplayed()
-        composeRule.onNodeWithText("2 wishes").assertIsDisplayed()
+        composeRule.onNodeWithText("3 wishes").assertIsDisplayed()
     }
 }

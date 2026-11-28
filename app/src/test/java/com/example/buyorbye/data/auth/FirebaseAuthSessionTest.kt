@@ -39,6 +39,8 @@ class FirebaseAuthSessionTest {
 
         val mockSession = AppSessionViewModel.factory(AuthRepositoryProvider.Mock)
             .create(AppSessionViewModel::class.java, CreationExtras.Empty)
+        // AppFlow creates the callable-backed Detail only in the Firebase session branch.
+        assertEquals(null, mockSession.firebaseSession)
         assertFalse(mockSession.isLoggedIn)
         mockSession.onLoginSuccess()
         assertTrue(mockSession.isLoggedIn)

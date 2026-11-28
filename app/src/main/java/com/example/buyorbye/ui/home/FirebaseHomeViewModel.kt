@@ -6,16 +6,13 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.buyorbye.data.feed.FeedCategoryFilter
-import com.example.buyorbye.data.feed.FeedScope
 import com.example.buyorbye.data.feed.FeedSortOption
-import com.example.buyorbye.data.feed.matches
 import com.example.buyorbye.data.feed.read.FirebaseWishReadRepository
 import com.example.buyorbye.data.feed.read.FirestoreWishReadGateway
 import com.example.buyorbye.data.feed.read.WishFeedReadRepository
 import com.example.buyorbye.data.feed.read.WishFeedReadState
 import com.example.buyorbye.data.feed.read.WishReadItem
 import com.example.buyorbye.data.feed.read.WishReadSource
-import com.example.buyorbye.data.feed.sortWishes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -29,8 +26,9 @@ enum class FirebaseHomeDisplay { Loading, Content, Empty, FilterEmpty, AllInvali
 
 data class FirebaseHomeUiState(
     val uid: String? = null,
+    val referenceTime: java.time.Instant = java.time.Instant.now(),
     val feed: WishFeedReadState = WishFeedReadState.Loading,
-    val selectedScope: FeedScope = FeedScope.Public,
+    val selectedTab: HomeTab = HomeTab.All,
     val selectedCategory: FeedCategoryFilter = FeedCategoryFilter.All,
     val selectedSort: FeedSortOption = FeedSortOption.EndingSoon,
 ) {
@@ -38,10 +36,12 @@ data class FirebaseHomeUiState(
     val rejectedDocumentCount: Int get() = (feed as? WishFeedReadState.Content)?.rejectedDocumentCount ?: 0
     val accessExcludedDocumentCount: Int get() = (feed as? WishFeedReadState.Content)?.accessExcludedDocumentCount ?: 0
     val followingIds: Set<String>? get() = (feed as? WishFeedReadState.Content)?.followingIds
+    fun homeFeed() = HomeFeedUiState(referenceTime = referenceTime, selectedTab = selectedTab, viewerId = uid,
+        followingIds = followingIds.orEmpty(), selectedCategory = selectedCategory,
+        selectedSort = selectedSort, allWishes = allItems.map { it.wish })
     val visibleItems: List<WishReadItem> get() {
-        val filtered = allItems.filter { it.wish.scope == selectedScope && selectedCategory.matches(it.wish.category) }
-        val byId = filtered.associateBy { it.wish.id }
-        return sortWishes(filtered.map { it.wish }, selectedSort).mapNotNull { byId[it.id] }
+        val byId = allItems.associateBy { it.wish.id }
+        return homeFeed().visibleWishes.map { byId.getValue(it.id) }
     }
     val display: FirebaseHomeDisplay get() = when (feed) {
         WishFeedReadState.Loading -> FirebaseHomeDisplay.Loading
@@ -102,7 +102,7 @@ class FirebaseHomeStateHolder(
         _state.value = FirebaseHomeUiState()
     }
 
-    fun onScopeSelected(value: FeedScope) { _state.update { it.copy(selectedScope = value) } }
+    fun onTabSelected(value: HomeTab) { _state.update { it.copy(selectedTab = value) } }
     fun onCategorySelected(value: FeedCategoryFilter) { _state.update { it.copy(selectedCategory = value) } }
     fun onSortApplied(value: FeedSortOption) { _state.update { it.copy(selectedSort = value) } }
 
@@ -115,6 +115,12 @@ class FirebaseHomeStateHolder(
         _state.value = if (resetFilters) FirebaseHomeUiState(uid = uid) else _state.value.copy(feed = WishFeedReadState.Loading)
         armTimeout(uid, ticket)
         subscription = scope.launch {
+            val clock = launch {
+                while (true) {
+                    _state.update { it.copy(referenceTime = java.time.Instant.now()) }
+                    delay(60_000)
+                }
+            }
             try {
                 repository.observeFeed(uid).collect { result ->
                     if (ticket != generation || _state.value.uid != uid) return@collect
@@ -131,7 +137,7 @@ class FirebaseHomeStateHolder(
                     timeout = null
                     _state.update { it.copy(feed = WishFeedReadState.Error(WishReadSource.Mapping)) }
                 }
-            }
+            } finally { clock.cancel() }
         }
     }
 
@@ -152,6 +158,7 @@ class FirebaseHomeStateHolder(
 class FirebaseHomeViewModel(
     repository: WishFeedReadRepository,
 ) : ViewModel() {
+    internal val reports = com.example.buyorbye.data.social.FirebaseReportRepository()
     private val holder = FirebaseHomeStateHolder(repository, viewModelScope)
     val uiState = holder.state
     fun bind(uid: String) = holder.bind(uid)
@@ -159,7 +166,7 @@ class FirebaseHomeViewModel(
     fun pause() = holder.pause()
     fun resume(uid: String) = holder.resume(uid)
     fun clear() = holder.clear()
-    fun onScopeSelected(value: FeedScope) = holder.onScopeSelected(value)
+    fun onTabSelected(value: HomeTab) = holder.onTabSelected(value)
     fun onCategorySelected(value: FeedCategoryFilter) = holder.onCategorySelected(value)
     fun onSortApplied(value: FeedSortOption) = holder.onSortApplied(value)
     override fun onCleared() { holder.clear() }

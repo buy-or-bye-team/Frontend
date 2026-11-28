@@ -32,8 +32,8 @@
         <item quantity="one">%1$d wish</item>
         <item quantity="other">%1$d wishes</item>
     </plurals>
-    <string name="scope_public">Public</string>
-    <string name="scope_friends">Friends</string>
+    <string name="visibility_everyone">Everyone</string>
+    <string name="visibility_followers">Followers</string>
     <string name="category_all">All</string>
     <string name="category_electronics">Electronics</string>
     <string name="category_beauty">Beauty</string>
@@ -103,7 +103,6 @@
     <string name="new_wish_description">Description</string>
     <string name="new_wish_description_placeholder">Why are you unsure?</string>
     <string name="new_wish_visibility">Visibility</string>
-    <string name="new_wish_friends_only">Friends only</string>
     <string name="new_wish_end_time">End time</string>
     <string name="new_wish_no_end_time">No end time</string>
     <string name="new_wish_set_end_time">Set end time</string>

@@ -60,11 +60,13 @@ fun AlertsScreen(
 }
 
 @Composable
-private fun AlertsScreenContent(
+internal fun AlertsScreenContent(
     alerts: List<AlertItem>,
     modifier: Modifier,
     initialExpandedIds: List<String>,
     showBottomNavigation: Boolean = true,
+    onMarkRead: ((String) -> Unit)? = null,
+    rowActions: @Composable (String) -> Unit = {},
 ) {
     var expandedIds by rememberSaveable { mutableStateOf(ArrayList(initialExpandedIds)) }
     var readIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
@@ -86,18 +88,21 @@ private fun AlertsScreenContent(
                 AlertsNotificationRow(
                     alert = alert,
                     expanded = alert.id in expandedIds,
-                    unread = alert.initiallyUnread && alert.id !in readIds,
+                    unread = alert.initiallyUnread && (onMarkRead != null || alert.id !in readIds),
                     onClick = {
-                        if (alert.id !in readIds) {
+                        if (onMarkRead != null) {
+                            if (alert.initiallyUnread) onMarkRead(alert.id)
+                        } else if (alert.id !in readIds) {
                             readIds = ArrayList(readIds).apply { add(alert.id) }
                         }
-                        if (alert.kind == AlertKind.Result) {
+                        if (alert.resultDetail != null) {
                             expandedIds = ArrayList(expandedIds).apply {
                                 if (alert.id in this) remove(alert.id) else add(alert.id)
                             }
                         }
                     },
                 )
+                rowActions(alert.id)
             }
         }
         if (showBottomNavigation) AlertsBottomNavigation()
@@ -121,7 +126,7 @@ private fun AlertsBottomNavigation() {
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 BottomIcon(item, color)
-                Text(item.name, color = color, style = alertStyle(11, if (active) FontWeight.SemiBold else FontWeight.Normal))
+                Text(if (item == BottomItem.Friends) "People" else item.name, color = color, style = alertStyle(11, if (active) FontWeight.SemiBold else FontWeight.Normal))
             }
         }
     }

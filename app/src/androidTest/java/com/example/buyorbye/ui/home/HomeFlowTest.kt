@@ -194,7 +194,7 @@ class HomeFlowTest {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Buy or Bye").assertIsDisplayed()
-        composeRule.onNodeWithText("2 wishes").assertIsDisplayed()
+        composeRule.onNodeWithText("3 wishes").assertIsDisplayed()
     }
 
     private fun homeViewModel() = HomeFeedViewModel(

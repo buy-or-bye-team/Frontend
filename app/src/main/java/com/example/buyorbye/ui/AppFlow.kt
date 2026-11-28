@@ -119,7 +119,11 @@ fun AppFlow(
         LaunchedEffect(sessionViewModel) { sessionViewModel.initializeFirebaseSession() }
         val sessionState by sessionViewModel.firebaseSession.state.collectAsStateWithLifecycle()
         val firebaseHomeViewModel: FirebaseHomeViewModel = viewModel(factory = FirebaseHomeViewModel.Factory)
-        val firebaseDetailViewModel: FirebaseDetailViewModel = viewModel(factory = FirebaseDetailViewModel.Factory)
+        val isSessionActive: (String) -> Boolean = { uid ->
+            (sessionViewModel.firebaseSession.state.value as? FirebaseSessionState.Authenticated)?.profile?.uid == uid
+        }
+        val firebaseDetailViewModel: FirebaseDetailViewModel =
+            viewModel(factory = FirebaseDetailViewModel.factory(isSessionActive))
         val firebaseVoteViewModel: FirebaseVoteViewModel = viewModel(
             factory = FirebaseVoteViewModel.factory(firebaseVoteRepository) { uid ->
                 sessionViewModel.firebaseSession.refreshProfile(uid).map { Unit }
@@ -164,10 +168,7 @@ fun AppFlow(
                     friendsViewModel = firebaseFriendsViewModel,
                     writeRepository = firebaseWriteRepository,
                     deleteRepository = firebaseDeleteRepository,
-                    isSessionActive = { uid ->
-                        (sessionViewModel.firebaseSession.state.value as? FirebaseSessionState.Authenticated)
-                            ?.profile?.uid == uid
-                    },
+                    isSessionActive = isSessionActive,
                     onRefreshProfile = sessionViewModel.firebaseSession::refreshProfile,
                     onLogout = {
                         firebaseHomeViewModel.clear()

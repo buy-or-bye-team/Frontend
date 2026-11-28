@@ -92,6 +92,7 @@ internal fun WishListRow(
     faded: Boolean = false,
     rowTag: String,
     actionTag: String,
+    actionEnabled: Boolean = true,
 ) {
     Row(Modifier.fillMaxWidth()
         .then(if (onWishClick != null) Modifier.clickable(role = Role.Button, onClick = onWishClick) else Modifier)
@@ -116,7 +117,7 @@ internal fun WishListRow(
             modifier = Modifier.clip(RoundedCornerShape(10.dp))
                 .background(if (voted) Color(0xFFFFE5F3) else Color.White)
                 .then(if (voted) Modifier else Modifier.border(1.dp, Color(0xFFD1D5DB), RoundedCornerShape(10.dp)))
-                .clickable(role = Role.Button, onClick = onAction)
+                .clickable(enabled = actionEnabled, role = Role.Button, onClick = onAction)
                 .padding(horizontal = 14.dp, vertical = 7.dp).testTag(actionTag))
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(listBorder))

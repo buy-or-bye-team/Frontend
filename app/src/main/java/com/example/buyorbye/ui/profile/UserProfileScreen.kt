@@ -261,7 +261,7 @@ private fun ProfileWishRow(wish: UserProfileWishUiData) {
 }
 
 @Composable
-private fun ProfileReviewRow(review: UserProfileReviewUiData) {
+internal fun ProfileReviewRow(review: UserProfileReviewUiData) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("user_profile_review_${review.id}"),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -1,5 +1,6 @@
 package com.example.buyorbye.ui.my
 
+import com.example.buyorbye.ui.profile.UserProfileReviewUiData
 import com.example.buyorbye.data.feed.MockFeedRepository
 import com.example.buyorbye.ui.friends.FriendsMockData
 import com.example.buyorbye.ui.points.PointsMockData
@@ -23,6 +24,7 @@ data class MyPageVote(
     val feedWishId: String,
     val name: String,
     val choice: MyPageVoteChoice,
+    val isAccessible: Boolean = true,
 )
 
 data class MyPageUiData(
@@ -32,6 +34,7 @@ data class MyPageUiData(
     val followingCount: Int,
     val wishes: List<MyPageWish>,
     val votes: List<MyPageVote>,
+    val reviews: List<UserProfileReviewUiData>? = null,
 ) {
     val wishesCount: Int get() = wishes.size
 }

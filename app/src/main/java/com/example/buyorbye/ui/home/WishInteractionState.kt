@@ -19,7 +19,6 @@ class WishInteractionState {
         if (wishId in likedIds) {
             likedIds = likedIds - wishId
         } else {
-            hiddenIds = hiddenIds - wishId
             likedIds = likedIds + wishId
         }
     }
@@ -28,7 +27,6 @@ class WishInteractionState {
     fun likeCount(wishId: String): Int = if (wishId in likedIds) 1 else 0
 
     fun hide(wishId: String) {
-        likedIds = likedIds - wishId
         hiddenIds = hiddenIds + wishId
     }
 
@@ -46,6 +44,7 @@ class WishInteractionState {
     fun report(wishId: String): Boolean {
         if (wishId in reportedIds) return false
         reportedIds = reportedIds + wishId
+        hide(wishId)
         return true
     }
 }

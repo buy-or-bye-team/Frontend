@@ -1,6 +1,7 @@
 package com.example.buyorbye.ui.my
 
 import androidx.compose.foundation.background
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,37 +21,53 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.example.buyorbye.data.feed.Wish
+import com.example.buyorbye.ui.home.HomeFeedUiState
 import java.time.Instant
+import com.example.buyorbye.data.personal.HiddenEntry
+import com.example.buyorbye.data.personal.HiddenRecord
+
+internal fun HomeFeedUiState.mockHiddenEntries(hiddenIds: Set<String>): List<HiddenEntry> =
+    allWishes.filter { it.id in hiddenIds }.map { wish ->
+        HiddenEntry(HiddenRecord(wish.id, 0), wish.takeIf(::canRead))
+    }
 
 @Composable
-fun NotInterestedScreen(
-    wishes: List<Wish>,
+internal fun HiddenWishesContent(
+    entries: List<HiddenEntry>,
     onBack: () -> Unit,
-    onRestore: (String) -> Unit,
+    onRestore: (HiddenRecord) -> Unit,
     referenceTime: Instant = Instant.now(),
+    enabled: (HiddenRecord) -> Boolean = { true },
+    message: String? = null,
 ) {
     Column(Modifier.fillMaxSize().background(Color.White)
         .windowInsetsPadding(WindowInsets.safeDrawing).testTag("not_interested_screen")) {
         MySubscreenTopBar("Not interested", onBack)
-        Text("These wishes are hidden from your feed. Tap Undo to see them again.",
+        Text("Undo removes the wish from your hidden list.",
             color = listSecondary, style = listText(12),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
                 .background(Color(0xFFF9FAFB), RoundedCornerShape(10.dp))
                 .padding(12.dp).testTag("not_interested_note"))
-        Text("${wishes.size} hidden wishes", color = listSecondary, style = listText(12),
+        message?.let { Text(it, modifier = Modifier.padding(horizontal = 16.dp)) }
+        Text("${entries.size} hidden wishes", color = listSecondary, style = listText(12),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
                 .testTag("not_interested_count"))
-        if (wishes.isEmpty()) {
+        if (entries.isEmpty()) {
             Box(Modifier.fillMaxSize().testTag("not_interested_empty"), contentAlignment = Alignment.Center) {
                 Text("No hidden wishes.", color = listSecondary, style = listText(14))
             }
         } else {
             LazyColumn(Modifier.fillMaxSize().testTag("not_interested_list"),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-                items(wishes, key = { it.id }) { wish ->
-                    WishListRow(wish, referenceTime, "Undo", onAction = { onRestore(wish.id) },
+                items(entries, key = { it.record.wishId }) { entry ->
+                    val wish = entry.visibleWish
+                    if (wish == null) {
+                        TextButton(onClick = { onRestore(entry.record) }, enabled = enabled(entry.record)) {
+                            Text("Unavailable wish · Undo hide")
+                        }
+                    } else WishListRow(wish, referenceTime, "Undo", onAction = { onRestore(entry.record) },
                         faded = true, rowTag = "hidden_wish_${wish.id}",
+                        actionEnabled = enabled(entry.record),
                         actionTag = "restore_wish_${wish.id}")
                 }
             }

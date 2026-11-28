@@ -20,7 +20,7 @@ data class ReadSnapshot<T>(
     val hasPendingWrites: Boolean = false,
 )
 
-enum class WishReadStatus { Voting, Bought, NotBought }
+typealias WishReadStatus = com.example.buyorbye.data.feed.PurchaseStatus
 
 data class WishReadMetadata(
     val authorProfileUrl: String?,
@@ -33,7 +33,9 @@ data class WishReadMetadata(
     val aiSummaryUpdatedAtMillis: Long?,
 )
 
-data class WishReadItem(val wish: Wish, val metadata: WishReadMetadata)
+data class WishReadItem(val wish: Wish, val metadata: WishReadMetadata) {
+    val acceptsNewParticipation: Boolean get() = metadata.status == WishReadStatus.Voting
+}
 
 enum class WishReadSource { Authentication, Wishes, Votes, Hidden, Following, Comments, Mapping, Timeout }
 
@@ -47,6 +49,7 @@ sealed interface WishFeedReadState {
         val accessExcludedDocumentCount: Int = 0,
         /** Server-confirmed viewer relationship used by the same access decision. */
         val followingIds: Set<String> = emptySet(),
+        val hiddenWishIds: Set<String> = emptySet(),
     ) : WishFeedReadState
     data class Error(val source: WishReadSource) : WishFeedReadState
 }

@@ -33,7 +33,7 @@ fun HomeFlow(
     homeListState: LazyListState = rememberLazyListState(),
     onAuthorClick: (String) -> Unit = {},
     onHomeRootChanged: (Boolean) -> Unit = {},
-    followState: FollowState = rememberFollowState(FriendsMockData.users.filter { it.initiallyFollowing }.map { it.id }.toSet()),
+    followState: FollowState = rememberFollowState(FriendsMockData.initialFollowingIds),
     wishInteractions: WishInteractionState = remember { WishInteractionState() },
     onReportFeedback: (String) -> Unit = {},
     onDetailBack: (() -> Unit)? = null,
@@ -41,8 +41,13 @@ fun HomeFlow(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedWishId by rememberSaveable { mutableStateOf(initialSelectedWishId) }
     var isCreatingWish by rememberSaveable { mutableStateOf(false) }
+    val viewerFeed = uiState.copy(followingIds = followState.followingIds)
+    androidx.compose.runtime.SideEffect { viewModel.updateFollowing(followState.followingIds) }
+    LaunchedEffect(viewModel) {
+        while (true) { viewModel.updateClock(); kotlinx.coroutines.delay(60_000) }
+    }
     val selectedWish = selectedWishId?.let { wishId ->
-        uiState.allWishes.firstOrNull { wish -> wish.id == wishId }
+        uiState.allWishes.firstOrNull { wish -> wish.id == wishId && viewerFeed.canRead(wish) }
     }
     SideEffect { onHomeRootChanged(!isCreatingWish && selectedWishId == null) }
 

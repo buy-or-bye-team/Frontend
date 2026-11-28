@@ -1,5 +1,6 @@
 package com.example.buyorbye.ui.detail
 
+import com.example.buyorbye.ui.home.MockViewerId
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -179,7 +180,7 @@ fun WishDetailRoute(
         }
     }
     val trimmedDraft = commentDraft.trim()
-    val canSubmitComment = trimmedDraft.isNotEmpty() &&
+    val canSubmitComment = uiState.wish.purchaseStatus == com.example.buyorbye.data.feed.PurchaseStatus.Voting && trimmedDraft.isNotEmpty() &&
         !isSubmitting &&
         (editingCommentId == null || editingComment?.content?.trim() != trimmedDraft)
 
@@ -301,6 +302,7 @@ fun WishDetailScreen(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 CommentInputBar(
+                    inputEnabled = uiState.wish.purchaseStatus == com.example.buyorbye.data.feed.PurchaseStatus.Voting,
                     value = commentDraft,
                     onValueChange = onCommentDraftChange,
                     onSubmit = onSubmitComment,
@@ -392,6 +394,8 @@ fun FirebaseWishDetailContent(
     onBack: () -> Unit,
     onLogout: () -> Unit,
     onRetryComments: () -> Unit,
+    summary: DetailSummary = DetailSummary.Hidden,
+    onRequestSummary: () -> Unit = {},
     onDeleteWish: (() -> Unit)? = null,
     deleteEnabled: Boolean = false,
     deleteMessage: String? = null,
@@ -419,8 +423,8 @@ fun FirebaseWishDetailContent(
     var lastShownDelete by remember(wish.id) { mutableStateOf(0) }
     val deletedMessage = stringResource(R.string.comment_deleted_message)
     val undoAction = stringResource(R.string.undo_action)
-    LaunchedEffect(commentState.deleteSequence, commentState.undoSnapshot?.commentId) {
-        if (commentState.undoSnapshot != null && commentState.deleteSequence > lastShownDelete) {
+    LaunchedEffect(item.acceptsNewParticipation, commentState.deleteSequence, commentState.undoSnapshot?.commentId) {
+        if (item.acceptsNewParticipation && commentState.undoSnapshot != null && commentState.deleteSequence > lastShownDelete) {
             lastShownDelete = commentState.deleteSequence
             val result = snackbarHostState.showSnackbar(deletedMessage, undoAction,
                 duration = SnackbarDuration.Short)
@@ -494,11 +498,28 @@ fun FirebaseWishDetailContent(
                         modifier = Modifier.testTag("firebase_vote_status")) }
                 }
             }
-            if (item.metadata.status != null || item.metadata.aiCommentSummary != null) item(key = "metadata") {
+            if (item.metadata.status != null || summary != DetailSummary.Hidden) item(key = "metadata") {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     item.metadata.status?.let { Text("Status: ${it.name}", color = DetailSecondaryText) }
-                    item.metadata.aiCommentSummary?.takeIf { it.isNotBlank() }?.let {
-                        Text(it, color = DetailSecondaryText)
+                    if (item.metadata.status == com.example.buyorbye.data.feed.read.WishReadStatus.Bought ||
+                        item.metadata.status == com.example.buyorbye.data.feed.read.WishReadStatus.NotBought) {
+                        item.metadata.satisfactionRating?.takeIf { it > 0f }?.let { Text("Rating: $it / 5") }
+                        item.metadata.purchaseReview?.let { Text(it) }
+                    }
+                    if (summary != DetailSummary.Hidden) {
+                        Text(stringResource(R.string.detail_comment_summary), color = DetailText,
+                            style = detailSectionTitleStyle())
+                        when (summary) {
+                            DetailSummary.Loading -> Text("Summarizing comments…", color = DetailSecondaryText)
+                            DetailSummary.Empty -> Text(com.example.buyorbye.data.feed.EMPTY_COMMENT_SUMMARY)
+                            is DetailSummary.Success -> Text(summary.text, color = DetailSecondaryText)
+                            is DetailSummary.Error -> {
+                                Text(summary.reason.userMessage, color = DetailSecondaryText)
+                                Button(onClick = onRequestSummary) { Text("Retry summary") }
+                            }
+                            DetailSummary.Available -> Button(onClick = onRequestSummary) { Text("Summarize comments") }
+                            DetailSummary.Hidden -> Unit
+                        }
                     }
                 }
             }
@@ -549,7 +570,9 @@ fun FirebaseWishDetailContent(
             value = commentState.draft,
             onValueChange = onCommentDraftChange,
             onSubmit = onCommentSubmit,
-            submitEnabled = commentEnabled && commentState.draft.trim().isNotEmpty() &&
+            inputEnabled = commentEnabled && item.acceptsNewParticipation,
+            submitEnabled = commentEnabled && item.acceptsNewParticipation &&
+                commentState.draft.trim().isNotEmpty() &&
                 (commentState.editingCommentId == null ||
                     commentState.draft.trim() != commentState.draftBeforeEdit.trim()),
             isEditing = commentState.editingCommentId != null,
@@ -598,6 +621,7 @@ private fun WishDetailBody(
         item(key = "vote_actions") {
             VoteActionButtons(
                 selectedVote = wish.localVote,
+                enabled = wish.openForVoting(uiState.referenceTime) && !wish.authorUserId.isNullOrBlank() && wish.authorUserId != MockViewerId,
                 onVote = onVote,
             )
         }
@@ -616,6 +640,7 @@ private fun WishDetailBody(
         ) { comment ->
             CommentItem(
                 comment = comment,
+                readOnly = wish.purchaseStatus != com.example.buyorbye.data.feed.PurchaseStatus.Voting,
                 onEdit = { onEditComment(comment) },
                 onDelete = { onDeleteComment(comment) },
             )
@@ -709,11 +734,9 @@ private fun OwnerAndCategoryRow(wish: Wish, authorProfileUrl: String? = null) {
         }
         Spacer(Modifier.size(8.dp))
         Text(
-            text = stringResource(
-                R.string.wish_author_scope,
-                wish.authorNickname,
-                wish.scope.detailLabel(),
-            ),
+            text = if (wish.scope == FeedScope.Friends)
+                stringResource(R.string.wish_author_scope, wish.authorNickname, stringResource(R.string.visibility_followers))
+            else "@${wish.authorNickname}",
             color = OwnerText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1250,6 +1273,7 @@ private fun CommentInputBar(
     onCancelEditing: () -> Unit,
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
+    inputEnabled: Boolean = true,
 ) {
     val focusManager = LocalFocusManager.current
     val inputDescription = stringResource(R.string.detail_write_comment)
@@ -1313,6 +1337,7 @@ private fun CommentInputBar(
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
+                enabled = inputEnabled,
                 modifier = Modifier
                     .weight(1f)
                     .focusRequester(focusRequester)
@@ -1328,7 +1353,7 @@ private fun CommentInputBar(
                 ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(
-                    onSend = { submitComment(onSubmit, focusManager) },
+                    onSend = { if (submitEnabled) submitComment(onSubmit, focusManager) },
                 ),
                 decorationBox = { innerTextField ->
                     Box(contentAlignment = Alignment.CenterStart) {
@@ -1372,13 +1397,6 @@ private fun submitComment(onSubmit: () -> Boolean, focusManager: FocusManager) {
     if (onSubmit()) focusManager.clearFocus()
 }
 
-@Composable
-private fun FeedScope.detailLabel(): String = stringResource(
-    when (this) {
-        FeedScope.Public -> R.string.scope_public
-        FeedScope.Friends -> R.string.scope_friends
-    },
-)
 
 @Composable
 private fun WishCategory.detailLabel(): String = stringResource(

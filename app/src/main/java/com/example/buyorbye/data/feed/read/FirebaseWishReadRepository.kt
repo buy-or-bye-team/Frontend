@@ -47,19 +47,18 @@ class FirebaseWishReadRepository(private val gateway: WishReadGateway) : WishFee
                 if (mapped == null) {
                     rejected++
                     null
-                } else if (WishReadAccessPolicy.canRead(
+                } else if (mapped.wish.id !in h.value && WishReadAccessPolicy.canRead(
                         mapped.wish.scope,
                         mapped.wish.authorUserId,
                         userId,
                         f.value,
-                        h.value,
                         mapped.wish.id,
                     )) mapped else { accessExcluded++; null }
             }
             if (items.isEmpty() && (w.hasPendingWrites || v.hasPendingWrites ||
                     w.value.any { it.hasPendingWrites } || v.value.any { it.hasPendingWrites })) {
                 WishFeedReadState.Loading
-            } else WishFeedReadState.Content(items, rejected, accessExcluded, f.value)
+            } else WishFeedReadState.Content(items, rejected, accessExcluded, f.value, h.value)
         }.onStart { emit(WishFeedReadState.Loading) }
             .catch { failure ->
                 if (failure is CancellationException) throw failure

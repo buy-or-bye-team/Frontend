@@ -70,6 +70,12 @@ class FirebaseCommentStateHolder(
             _state.value.phase !in setOf(FirebaseCommentPhase.Submitting, FirebaseCommentPhase.OutcomeUnknown) &&
             _state.value.expectedRead == null
 
+    fun withdrawActions() {
+        if (!canLeave()) return
+        if (_state.value.editingCommentId != null) cancelEdit()
+        dismissUndo()
+    }
+
     fun onDraftChange(value: String) {
         if (canEditDraft()) _state.update { it.copy(draft = value, message = null) }
     }
@@ -172,6 +178,9 @@ class FirebaseCommentStateHolder(
                             expectedRead = CommentReadExpectation.Absent(snapshot.commentId),
                             undoSnapshot = snapshot, deleteSequence = prior.deleteSequence + 1)
                     }
+                    CommentWriteResult.AlreadyRestored -> _state.value = prior.copy(
+                        phase = FirebaseCommentPhase.Success, expectedRead = null, undoSnapshot = null,
+                        message = "Comment is already restored.")
                     CommentWriteResult.Restored -> {
                         val snapshot = prior.undoSnapshot
                         if (snapshot == null) { unknown(); return@launch }
@@ -218,6 +227,7 @@ class FirebaseCommentViewModel(repository: CommentWriteRepository) : ViewModel()
     fun clear() = holder.clear()
     fun canLeave() = holder.canLeave()
     fun canMutate(userId: String, wishId: String) = holder.canMutate(userId, wishId)
+    fun withdrawActions() = holder.withdrawActions()
     fun onDraftChange(value: String) = holder.onDraftChange(value)
     fun startEdit(comment: WishComment) = holder.startEdit(comment)
     fun cancelEdit() = holder.cancelEdit()

@@ -77,7 +77,7 @@ class WishDetailScreenTest {
         composeRule.onNodeWithText("Wish details").assertIsDisplayed()
         composeRule.onNodeWithText("AirPods Pro (2nd gen)").assertIsDisplayed()
         composeRule.onNodeWithText("$249").assertIsDisplayed()
-        composeRule.onNodeWithText("@mina · Public").assertIsDisplayed()
+        composeRule.onNodeWithText("@mina").assertIsDisplayed()
         composeRule.onNodeWithText("Electronics").assertIsDisplayed()
         composeRule.onNodeWithTag("detail_category").assertIsDisplayed()
         composeRule.onNodeWithText("62 votes").assertIsDisplayed()

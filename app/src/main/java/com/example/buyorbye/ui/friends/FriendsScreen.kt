@@ -124,7 +124,7 @@ fun FriendsScreen(
             .testTag("friends_screen"),
     ) {
         Box(Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
-            Text("Friends", color = Primary, style = friendStyle(18, FontWeight.Bold))
+            Text("People", color = Primary, style = friendStyle(18, FontWeight.Bold))
         }
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -277,7 +277,7 @@ private fun FriendsBottomNavigation() {
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 BottomIcon(item, color)
-                Text(item.name, color = color, style = friendStyle(10, if (active) FontWeight.SemiBold else FontWeight.Normal))
+                Text(if (item == BottomItem.Friends) "People" else item.name, color = color, style = friendStyle(10, if (active) FontWeight.SemiBold else FontWeight.Normal))
             }
         }
     }

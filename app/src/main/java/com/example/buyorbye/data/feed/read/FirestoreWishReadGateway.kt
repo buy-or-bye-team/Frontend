@@ -60,7 +60,8 @@ class FirestoreWishReadGateway(
                 if (error != null) { close(error); return@addSnapshotListener }
                 if (snapshot == null) { close(IllegalStateException("Missing hidden snapshot")); return@addSnapshotListener }
                 trySendSnapshotOrClose(ReadSnapshot(snapshot.documents.map { it.id }.toSet(),
-                    snapshot.metadata.isFromCache, snapshot.metadata.hasPendingWrites()))
+                    snapshot.metadata.isFromCache || snapshot.documents.any { it.metadata.isFromCache },
+                    snapshot.metadata.hasPendingWrites() || snapshot.documents.any { it.metadata.hasPendingWrites() }))
             }
         awaitClose { registration.remove() }
     }

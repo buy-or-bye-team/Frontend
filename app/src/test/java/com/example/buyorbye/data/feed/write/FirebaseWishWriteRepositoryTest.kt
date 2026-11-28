@@ -128,6 +128,9 @@ class FirebaseWishWriteRepositoryTest {
         assertEquals(799.0, fields["price"])
         assertEquals("USD", fields["currencyCode"])
         assertEquals("FRIENDS", fields["visibility"])
+        val everyone = docs.wish!!.copy(visibility = FeedScope.Public)
+        assertEquals("ALL", WishWritePolicy.wishFields("id", "user-1", "Name", "", everyone,
+            emptyList(), 123L)["visibility"])
         assertEquals(123L, WishWritePolicy.pointHistoryFields("history", "Camera", 123L)["createdAt"])
         assertEquals(-30, WishWritePolicy.pointHistoryFields("history", "Camera", 123L)["amount"])
     }

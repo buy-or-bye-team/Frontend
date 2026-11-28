@@ -23,18 +23,19 @@ class HomeFeedViewModelTest {
     )
 
     @Test
-    fun initialStateShowsBothPublicWishesAndActualCount() {
+    fun initialAllShowsEveryoneAndFollowedFollowersWishesAndActualCount() {
         val viewModel = HomeFeedViewModel(MockFeedRepository(clock))
         val state = viewModel.uiState.value
 
-        assertEquals(FeedScope.Public, state.selectedScope)
+        assertEquals(HomeTab.All, state.selectedTab)
         assertEquals(FeedCategoryFilter.All, state.selectedCategory)
         assertEquals(FeedSortOption.EndingSoon, state.selectedSort)
-        assertEquals(2, state.resultCount)
+        assertEquals(3, state.resultCount)
         assertEquals(
             listOf(
                 MockFeedRepository.AIRPODS_ID,
                 MockFeedRepository.MECHANICAL_KEYBOARD_ID,
+                MockFeedRepository.ROBOT_VACUUM_ID,
             ),
             state.visibleWishes.map { it.id },
         )
@@ -44,12 +45,12 @@ class HomeFeedViewModelTest {
     fun scopeAndCategoryChangesRecomputeVisibleWishesWithoutDuplicatedState() {
         val viewModel = HomeFeedViewModel(MockFeedRepository(clock))
 
-        viewModel.onScopeSelected(FeedScope.Friends)
+        viewModel.onTabSelected(HomeTab.Following)
         assertEquals(2, viewModel.uiState.value.resultCount)
 
         viewModel.onCategorySelected(FeedCategoryFilter.Electronics)
         assertEquals(
-            MockFeedRepository.WIRELESS_HEADPHONES_ID,
+            MockFeedRepository.AIRPODS_ID,
             viewModel.uiState.value.visibleWishes.single().id,
         )
         assertEquals(1, viewModel.uiState.value.resultCount)
@@ -60,6 +61,24 @@ class HomeFeedViewModelTest {
             viewModel.uiState.value.visibleWishes.single().id,
         )
         assertEquals(1, viewModel.uiState.value.resultCount)
+    }
+
+    @Test
+    fun allAndFollowingUseViewerToAuthorAccessAcrossVisibilityAndOwner() {
+        val template = MockFeedRepository(clock).getWishes().first()
+        val wishes = listOf("me", "followed", "stranger").flatMap { id ->
+            FeedScope.entries.map { scope ->
+                template.copy(id = "$id-$scope", scope = scope, authorUserId = id)
+            }
+        }
+        val state = HomeFeedUiState(viewerId = "me", followingIds = setOf("followed","me"), allWishes = wishes)
+        fun HomeFeedUiState.ids() = visibleWishes.map { it.id }.toSet()
+        assertEquals(setOf("me-Public","me-Friends","followed-Public","followed-Friends","stranger-Public"), state.ids())
+        val following = state.copy(selectedTab = HomeTab.Following)
+        assertEquals(setOf("followed-Public","followed-Friends"), following.ids())
+        assertTrue(following.copy(followingIds = emptySet()).ids().isEmpty())
+        assertFalse("followed-Friends" in state.copy(followingIds = emptySet()).ids())
+        assertTrue(state.copy(viewerId = null).ids().isEmpty())
     }
 
     @Test
@@ -196,6 +215,8 @@ class HomeFeedViewModelTest {
             ),
         )
 
+        assertEquals(MockViewerId, created.authorUserId)
+        viewModel.onVote(created.id, VoteChoice.Buy)
         assertEquals(created, viewModel.uiState.value.allWishes.last())
         assertTrue(viewModel.uiState.value.visibleCommentsByWishId[created.id].orEmpty().isEmpty())
         assertTrue(created in viewModel.uiState.value.visibleWishes)

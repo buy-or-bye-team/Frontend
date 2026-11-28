@@ -16,16 +16,14 @@ class WishReadPolicyTest {
     }
 
     @Test fun samePolicySupportsFeedAndFutureDetailWithoutCategoryOrSort() {
-        fun allowed(scope: FeedScope?, author: String?, following: Set<String> = emptySet(), hidden: Set<String> = emptySet()) =
-            WishReadAccessPolicy.canRead(scope, author, "viewer", following, hidden, "wish-1")
+        fun allowed(scope: FeedScope?, author: String?, following: Set<String> = emptySet()) =
+            WishReadAccessPolicy.canRead(scope, author, "viewer", following, "wish-1")
         assertTrue(allowed(FeedScope.Public, "other"))
         assertTrue(allowed(FeedScope.Friends, "viewer"))
         assertTrue(allowed(FeedScope.Friends, "other", setOf("other")))
         assertFalse(allowed(FeedScope.Friends, "other"))
-        assertFalse(allowed(FeedScope.Public, "other", hidden = setOf("wish-1")))
-        assertFalse(allowed(FeedScope.Friends, "viewer", hidden = setOf("wish-1")))
         assertFalse(allowed(null, "other"))
         assertFalse(allowed(FeedScope.Public, ""))
-        assertFalse(WishReadAccessPolicy.canRead(FeedScope.Public, "other", null, emptySet(), emptySet(), "wish-1"))
+        assertFalse(WishReadAccessPolicy.canRead(FeedScope.Public, "other", null, emptySet(), "wish-1"))
     }
 }
