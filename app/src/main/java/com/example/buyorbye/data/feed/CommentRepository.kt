@@ -18,6 +18,9 @@ interface CommentRepository {
     fun deleteOwnedComment(wishId: String, commentId: String): DeletedCommentSnapshot?
 
     fun restoreDeletedComment(snapshot: DeletedCommentSnapshot): Boolean
+
+    fun attachLocalAuthor(comment: WishComment, userId: String): WishComment =
+        comment.copy(authorUserId = userId)
 }
 
 data class DeletedCommentSnapshot(
@@ -33,12 +36,14 @@ class MockCommentRepository : CommentRepository {
                 id = "airpods-jisoo",
                 wishId = MockFeedRepository.AIRPODS_ID,
                 authorNickname = "jisoo",
+                authorUserId = "jisoo",
                 content = "You will use them daily, so go for it.",
             ),
             WishComment(
                 id = "airpods-theo",
                 wishId = MockFeedRepository.AIRPODS_ID,
                 authorNickname = "theo",
+                authorUserId = "theo",
                 content = "Do you already have a similar pair?",
             ),
         ),
@@ -62,9 +67,17 @@ class MockCommentRepository : CommentRepository {
             authorNickname = authorNickname,
             content = trimmedContent,
             isOwnedByCurrentUser = true,
+            authorUserId = "mock-user-me",
         )
         commentsByWishId.getOrPut(wishId) { mutableListOf() }.add(comment)
         return comment
+    }
+
+    override fun attachLocalAuthor(comment: WishComment, userId: String): WishComment {
+        val rows = commentsByWishId[comment.wishId] ?: return comment
+        val index = rows.indexOfFirst { it.id == comment.id && it.isOwnedByCurrentUser }
+        if (index < 0) return comment
+        return rows[index].copy(authorUserId = userId).also { rows[index] = it }
     }
 
     override fun updateOwnedComment(

@@ -418,6 +418,24 @@ class FirebaseWishWriteRepositoryTest {
         assertEquals(1, absent.cleanup.clearedPaths.size)
     }
 
+    @Test fun preparedFormatPathIsTrackedAndCleanedWithoutChangingOrderOrChargingOnFailure() = runBlocking {
+        val docs = FakeDocuments().apply { transactionResult = WishTransactionResult.ConfirmedFailure("rejected") }
+        val images = FakeImages().apply { extension = "png" }
+        val cleanup = RecordingCleanup()
+        val result = repository(docs, images, cleanup).submit(request(photos=listOf("content://one", "content://two"))) as WishWriteResult.TransactionFailure
+        assertEquals(listOf("content://one", "content://two"), images.uris)
+        assertTrue(images.paths.all { it.endsWith(".png") })
+        assertEquals(images.paths, cleanup.paths)
+        assertEquals(listOf("url-1", "url-2"), docs.urls)
+        assertEquals(1,docs.transactions)
+        assertEquals(WishCleanupStatus.Complete,result.cleanup.status)
+    }
+    @Test fun formatRejectionBeforeUploadDoesNotCreateObjectOrWishTransaction() = runBlocking {
+        val docs=FakeDocuments();val images=FakeImages().apply { rejectFormat=true };val cleanup=RecordingCleanup()
+        assertTrue(repository(docs,images,cleanup).submit(request(photos=listOf("content://not-image"))) is WishWriteResult.ImageFailure)
+        assertTrue(images.paths.isEmpty());assertTrue(cleanup.paths.isEmpty());assertEquals(0,docs.transactions)
+    }
+
     private class FakeDocuments : WishDocumentWriteGateway {
         var uid: String? = "user-1"
         var profile = UserDto(uid = "user-1", nickname = "Tester", points = 100)
@@ -444,6 +462,11 @@ class FirebaseWishWriteRepositoryTest {
     }
 
     private class FakeImages : WishImageUploadGateway {
+        var extension: String? = null
+        var rejectFormat = false
+        override fun prepareObjectPath(userId: String, objectPath: String, uriString: String): Result<String> =
+            if (rejectFormat) Result.failure(IllegalArgumentException("Please choose an image file."))
+            else Result.success(extension?.let { objectPath.substringBeforeLast('.') + "." + it } ?: objectPath)
         val paths = mutableListOf<String>()
         val uris = mutableListOf<String>()
         val results = ArrayDeque<WishImageUploadResult>()

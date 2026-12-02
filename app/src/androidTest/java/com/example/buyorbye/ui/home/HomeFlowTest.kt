@@ -1,5 +1,12 @@
 package com.example.buyorbye.ui.home
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -135,14 +142,16 @@ class HomeFlowTest {
         val listState = LazyListState()
         var expectedIndex = 0
         var expectedOffset = 0
+        var selectedWishId: String? = null
 
         composeRule.setContent {
             BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
                 HomeFlow(
                     onNewWishClick = {},
-                    onWishClick = {},
+                    onWishClick = { selectedWishId = it },
                     viewModel = viewModel,
                     homeListState = listState,
+                    modifier = Modifier.height(600.dp),
                 )
             }
         }
@@ -153,30 +162,45 @@ class HomeFlowTest {
         composeRule.onNodeWithTag("sort_apply").performClick()
         composeRule.onNodeWithText("Sort: Price: high to low ▾").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("wish_card_${MockFeedRepository.MECHANICAL_KEYBOARD_ID}")
-            .performScrollTo()
+        composeRule.onNodeWithTag("wish_feed").performScrollToNode(
+            hasTestTag("wish_card_${MockFeedRepository.MECHANICAL_KEYBOARD_ID}"))
+        composeRule.onNodeWithTag("wish_image_${MockFeedRepository.MECHANICAL_KEYBOARD_ID}", useUnmergedTree = true).performScrollTo()
         composeRule.runOnIdle {
             expectedIndex = listState.firstVisibleItemIndex
             expectedOffset = listState.firstVisibleItemScrollOffset
             assertTrue(expectedIndex > 0 || expectedOffset > 0)
+            com.example.buyorbye.ui.c3Record("home-flow-required-scroll", mapOf("index" to expectedIndex, "offsetPx" to expectedOffset))
         }
-        composeRule.onNodeWithTag("wish_card_${MockFeedRepository.MECHANICAL_KEYBOARD_ID}")
+        // Tap the product image body, not a clipped card center that may contain a child Vote action.
+        composeRule.onNodeWithTag("wish_image_${MockFeedRepository.MECHANICAL_KEYBOARD_ID}", useUnmergedTree = true)
             .performClick()
-        composeRule.onNodeWithText("Mechanical keyboard").assertIsDisplayed()
-        composeRule.onNodeWithText("Comments (6)").performScrollTo().assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(MockFeedRepository.MECHANICAL_KEYBOARD_ID, selectedWishId) }
+        composeRule.onNodeWithTag("detail_body").performScrollToNode(androidx.compose.ui.test.hasText("Mechanical keyboard"))
+        composeRule.onNodeWithText("Mechanical keyboard").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_body").performScrollToKey("comments_title")
+        com.example.buyorbye.ui.c3Record("home-flow-detail-comment-bounds", mapOf(
+            "body" to composeRule.onNodeWithTag("detail_body").fetchSemanticsNode().boundsInRoot.toString(),
+            "title" to composeRule.onNodeWithText("Comments (0)").fetchSemanticsNode().boundsInRoot.toString()))
+        com.example.buyorbye.ui.c3Screenshot(composeRule, "home-flow-comments")
+        composeRule.onNodeWithText("Comments (0)").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("detail_comment_input").performTextInput("Works for me")
         composeRule.onNodeWithTag("detail_comment_input").performImeAction()
-        composeRule.onNodeWithText("Comments (7)").performScrollTo().assertIsDisplayed()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        composeRule.onNodeWithTag("detail_body").performScrollToKey("comments_title")
+        composeRule.onNodeWithText("Comments (1)").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("@me").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithContentDescription("Back").performClick()
-        composeRule.onNodeWithTag("category_Electronics").assertIsSelected()
-        composeRule.onNodeWithText("Sort: Price: high to low ▾").assertIsDisplayed()
-        composeRule.onNodeWithText("7 comments").assertIsDisplayed()
         composeRule.runOnIdle {
             assertEquals(expectedIndex, listState.firstVisibleItemIndex)
             assertEquals(expectedOffset, listState.firstVisibleItemScrollOffset)
         }
+        // Verify the restored position before deliberately scrolling to the offscreen filters.
+        composeRule.onNodeWithTag("wish_feed").performScrollToIndex(0)
+        composeRule.onNodeWithTag("category_Electronics").assertIsSelected()
+        composeRule.onNodeWithText("Sort: Price: high to low ▾").assertIsDisplayed()
+        composeRule.onNodeWithTag("wish_feed").performScrollToNode(hasTestTag("wish_card_${MockFeedRepository.MECHANICAL_KEYBOARD_ID}"))
+        composeRule.onNodeWithText("1 comments").performScrollTo().assertIsDisplayed()
     }
 
     @Test

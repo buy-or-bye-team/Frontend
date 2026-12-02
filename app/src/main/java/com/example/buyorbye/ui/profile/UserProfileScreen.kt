@@ -1,5 +1,9 @@
 package com.example.buyorbye.ui.profile
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +17,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -32,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -66,6 +73,10 @@ fun UserProfileScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     displayFollowersCount: Int = data.followersCount,
+    onWishClick: ((String) -> Unit)? = null,
+    followEnabled: Boolean = true,
+    showFollow: Boolean = true,
+    followMessage: String? = null,
 ) {
     var selectedTab by rememberSaveable(data.userId) { mutableStateOf(ProfileTab.Wishes) }
 
@@ -76,26 +87,42 @@ fun UserProfileScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .testTag("user_profile_screen"),
     ) {
-        ProfileTopBar(onBack)
+        Box(Modifier.testTag("user_profile_uid_${data.userId}")) { ProfileTopBar(onBack) }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        var headerHeight by remember { mutableIntStateOf(0) }
+        val emptyHeight = (maxHeight - 16.dp - 12.dp - with(LocalDensity.current) { headerHeight.toDp() }).coerceAtLeast(0.dp)
         Column(
             modifier = Modifier
-                .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .testTag("user_profile_content"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Column(Modifier.fillMaxWidth().onSizeChanged { headerHeight = it.height },
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ProfileHeader(data)
-            FollowButton(isFollowing = isFollowing, onClick = { onFollowToggle(data.userId) })
+            if (showFollow) FollowButton(isFollowing = isFollowing, enabled = followEnabled,
+                onClick = { onFollowToggle(data.userId) })
+            followMessage?.let { Text(it, color = Secondary) }
             ProfileStats(data, displayFollowersCount)
             ProfileTabs(selectedTab = selectedTab, onSelect = { selectedTab = it })
-            if (selectedTab == ProfileTab.Wishes) {
-                data.wishes.forEach { wish -> ProfileWishRow(wish) }
+            }
+            val wishesSelected = selectedTab == ProfileTab.Wishes
+            if (if (wishesSelected) data.wishes.isEmpty() else data.reviews.isEmpty()) {
+                Box(Modifier.fillMaxWidth().heightIn(min = emptyHeight)
+                    .testTag("profile_empty_region"), contentAlignment = Alignment.Center) {
+                    Text(if (wishesSelected) "No wishes to show." else "No reviews", color = Secondary,
+                        modifier = Modifier.testTag(if (wishesSelected) "user_profile_wishes_empty" else "user_profile_reviews_empty"))
+                }
+            }
+            if (wishesSelected) {
+                data.wishes.forEach { wish -> ProfileWishRow(wish, onWishClick) }
             } else {
                 data.reviews.forEach { review -> ProfileReviewRow(review) }
             }
         }
+    }
     }
 }
 
@@ -121,6 +148,7 @@ private fun ProfileTopBar(onBack: () -> Unit) {
 
 @Composable
 private fun ProfileHeader(data: UserProfileUiData) {
+    var avatarFailed by remember(data.profileImageUrl) { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth().testTag("user_profile_header"),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -134,7 +162,10 @@ private fun ProfileHeader(data: UserProfileUiData) {
                 .testTag("user_profile_avatar"),
             contentAlignment = Alignment.Center,
         ) {
-            data.avatarLabel?.let { label ->
+            if (!data.profileImageUrl.isNullOrBlank() && !avatarFailed) AsyncImage(
+                model = data.profileImageUrl, contentDescription = "Profile avatar",
+                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onError = { avatarFailed = true },
+            ) else data.avatarLabel?.let { label ->
                 Text(label, color = Primary, style = profileStyle(18, FontWeight.Medium))
             }
         }
@@ -147,20 +178,12 @@ private fun ProfileHeader(data: UserProfileUiData) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("user_profile_nickname"),
             )
-            Text(
-                data.bio,
-                color = Muted,
-                style = profileStyle(12, FontWeight.Normal),
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("user_profile_bio"),
-            )
         }
     }
 }
 
 @Composable
-private fun FollowButton(isFollowing: Boolean, onClick: () -> Unit) {
+private fun FollowButton(isFollowing: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     Box(
         modifier = Modifier
@@ -169,7 +192,7 @@ private fun FollowButton(isFollowing: Boolean, onClick: () -> Unit) {
             .clip(shape)
             .background(if (isFollowing) Color.White else Primary)
             .then(if (isFollowing) Modifier.border(1.dp, Border, shape) else Modifier)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .testTag("user_profile_follow"),
         contentAlignment = Alignment.Center,
     ) {
@@ -230,9 +253,11 @@ private fun ProfileTabs(selectedTab: ProfileTab, onSelect: (ProfileTab) -> Unit)
 }
 
 @Composable
-private fun ProfileWishRow(wish: UserProfileWishUiData) {
+private fun ProfileWishRow(wish: UserProfileWishUiData, onWishClick: ((String) -> Unit)?) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(72.dp).testTag("user_profile_wish_${wish.id}"),
+        modifier = Modifier.fillMaxWidth().height(72.dp).testTag("user_profile_wish_${wish.id}")
+            .then(if (onWishClick != null && wish.feedWishId != null)
+                Modifier.clickable(role = Role.Button) { onWishClick(wish.feedWishId) } else Modifier),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

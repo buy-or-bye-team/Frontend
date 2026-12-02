@@ -417,7 +417,7 @@ class FirebaseAuthSessionTest {
             email: String,
             password: String,
             nickname: String,
-            profileImageUrl: String,
+            profileImageUri: android.net.Uri?,
         ): Result<UserDto> = onSignUp(email, password, nickname)
 
         override suspend fun checkNickname(nickname: String): Result<Boolean> = nicknameResult

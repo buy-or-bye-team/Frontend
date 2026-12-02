@@ -88,7 +88,7 @@ class SignUpViewModel(
         _uiState.update { it.copy(confirmPassword = confirmPassword, confirmPasswordError = null) }
     }
 
-    fun onPhotoSelected(uri: Uri) {
+    fun onPhotoSelected(uri: Uri?) {
         if (_uiState.value.isLoading) return
         _uiState.update { it.copy(photoUri = uri) }
     }
@@ -177,6 +177,7 @@ class SignUpViewModel(
                     nickname = currentState.nickname,
                     email = normalizedEmail,
                     password = currentState.password,
+                    profileImageUri = currentState.photoUri,
                 )
             ) {
                 SignUpResult.Success -> {

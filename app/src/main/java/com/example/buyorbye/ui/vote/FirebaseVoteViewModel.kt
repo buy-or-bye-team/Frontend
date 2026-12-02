@@ -81,8 +81,7 @@ class FirebaseVoteStateHolder(
         }
     }
 
-    fun submit(userId: String, wish: Wish, choice: VoteChoice, commentText: String = "",
-        nickname: String = "", profileUrl: String = "") {
+    fun submit(userId: String, wish: Wish, choice: VoteChoice, nickname: String = "") {
         if (_state.value.userId != userId || repository.authenticatedUserId != userId) {
             update(wish.id, FirebaseVoteWishState(FirebaseVotePhase.ConfirmedFailure,
                 "Sign in again before voting."))
@@ -103,7 +102,7 @@ class FirebaseVoteStateHolder(
         val previous = _state.value.forWish(wish.id)
         update(wish.id, previous.copy(phase = FirebaseVotePhase.Submitting,
             message = "Submitting vote...", earnedPoints = null))
-        val request = VoteWriteRequest(userId, wish.id, choice, commentText.trim(), nickname, profileUrl)
+        val request = VoteWriteRequest(userId, wish.id, choice, nickname)
         jobs[wish.id] = scope.launch {
             var voteConfirmed = false
             try {
@@ -173,9 +172,8 @@ class FirebaseVoteViewModel(
     fun clear() = holder.clear()
     fun canVote(userId: String, wish: Wish) = holder.canVote(userId, wish)
     fun acknowledgeRead(userId: String, wish: Wish) = holder.acknowledgeRead(userId, wish)
-    fun submit(userId: String, wish: Wish, choice: VoteChoice, commentText: String = "",
-        nickname: String = "", profileUrl: String = "") =
-        holder.submit(userId, wish, choice, commentText, nickname, profileUrl)
+    fun submit(userId: String, wish: Wish, choice: VoteChoice, nickname: String = "") =
+        holder.submit(userId, wish, choice, nickname)
     override fun onCleared() { holder.clear() }
 
     companion object {

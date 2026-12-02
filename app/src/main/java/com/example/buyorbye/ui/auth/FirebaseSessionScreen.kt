@@ -1,15 +1,27 @@
 package com.example.buyorbye.ui.auth
 
+import com.example.buyorbye.ui.components.ReadStateFrame
+import com.example.buyorbye.ui.components.RecoveryButton
+
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.buyorbye.data.model.UserDto
@@ -38,18 +50,22 @@ fun FirebaseSessionStatusScreen(
     onRetry: () -> Unit = {},
     onSignOut: () -> Unit = {},
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (errorMessage == null) {
-            CircularProgressIndicator()
-            Text("Checking your session...")
-        } else {
-            Text(errorMessage)
-            Button(onClick = onRetry) { Text("Retry") }
-            Button(onClick = onSignOut) { Text("Sign out") }
-        }
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color.White,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            if (errorMessage != null) Box(
+                Modifier.fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) { RecoveryButton("Sign out", onSignOut) }
+        },
+    ) { contentPadding ->
+        ReadStateFrame("Buy or Bye", if (errorMessage == null) "Checking your session…"
+            else "Could not verify your account. Check your connection and try again.",
+            loading = errorMessage == null, onRetry = if (errorMessage != null) onRetry else null,
+            modifier = Modifier.padding(contentPadding))
     }
 }

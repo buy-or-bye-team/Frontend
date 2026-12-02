@@ -6,6 +6,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.buyorbye.data.feed.WishComment
+import com.example.buyorbye.data.feed.Wish
+import com.example.buyorbye.data.feed.comment.CommentFailureReason
+import com.example.buyorbye.data.feed.comment.purchaseResultDeleteMessage
+import com.example.buyorbye.data.feed.comment.PURCHASE_RESULT_COMMENT_DELETE_MESSAGE
 import com.example.buyorbye.data.feed.comment.CommentWriteRepository
 import com.example.buyorbye.data.feed.comment.CommentWriteResult
 import com.example.buyorbye.data.feed.comment.DeletedFirebaseComment
@@ -36,6 +40,7 @@ data class FirebaseCommentUiState(
     val expectedRead: CommentReadExpectation? = null,
     val undoSnapshot: DeletedFirebaseComment? = null,
     val deleteSequence: Int = 0,
+    val restrictionSequence: Int = 0,
 )
 
 /** A single Detail state owner; server-confirmed CommentReadState remains the displayed list. */
@@ -108,11 +113,18 @@ class FirebaseCommentStateHolder(
         return true
     }
 
-    fun delete(userId: String, wishId: String, comment: WishComment) {
+    fun delete(userId: String, wishId: String, comment: WishComment, parent: Wish? = null) {
         if (!comment.isOwnedByCurrentUser || comment.wishId != wishId ||
             !canMutate(userId, wishId)) return
         val prior = _state.value
-        run(userId, wishId, prior) { repository.delete(userId, wishId, comment.id) }
+        if (parent != null && (parent.id != wishId || !parent.isAccessible)) return
+        if (purchaseResultDeleteMessage(parent) != null) {
+            _state.value = prior.copy(phase = FirebaseCommentPhase.ConfirmedFailure,
+                message = PURCHASE_RESULT_COMMENT_DELETE_MESSAGE, undoSnapshot = null,
+                restrictionSequence = prior.restrictionSequence + 1)
+            return
+        }
+        run(userId, wishId, prior, deleteAttempt = true) { repository.delete(userId, wishId, comment.id) }
     }
 
     fun restore(userId: String, wishId: String) {
@@ -145,7 +157,7 @@ class FirebaseCommentStateHolder(
         if (matched) _state.update { it.copy(expectedRead = null) }
     }
 
-    private fun run(userId: String, wishId: String, prior: FirebaseCommentUiState,
+    private fun run(userId: String, wishId: String, prior: FirebaseCommentUiState, deleteAttempt: Boolean = false,
         action: suspend () -> CommentWriteResult) {
         val ticket = generation
         _state.value = prior.copy(phase = FirebaseCommentPhase.Submitting,
@@ -190,8 +202,13 @@ class FirebaseCommentStateHolder(
                                 snapshot.data["content"] as? String ?: "",
                                 (snapshot.data["createdAt"] as? Number)?.toLong()))
                     }
-                    is CommentWriteResult.ConfirmedFailure -> _state.value = prior.copy(
-                        phase = FirebaseCommentPhase.ConfirmedFailure, message = result.message)
+                    is CommentWriteResult.ConfirmedFailure -> {
+                        val restricted = deleteAttempt && result.reason == CommentFailureReason.PurchaseResult
+                        _state.value = prior.copy(phase = FirebaseCommentPhase.ConfirmedFailure,
+                            message = if (restricted) PURCHASE_RESULT_COMMENT_DELETE_MESSAGE else result.message,
+                            undoSnapshot = if (restricted) null else prior.undoSnapshot,
+                            restrictionSequence = prior.restrictionSequence + if (restricted) 1 else 0)
+                    }
                     CommentWriteResult.OutcomeUnknown -> unknown()
                     CommentWriteResult.AlreadyInProgress -> _state.value = prior.copy(
                         phase = FirebaseCommentPhase.Submitting, message = "Saving comment...")
@@ -220,11 +237,13 @@ class FirebaseCommentStateHolder(
     }
 }
 
-class FirebaseCommentViewModel(repository: CommentWriteRepository) : ViewModel() {
+class FirebaseCommentViewModel(private val repository: CommentWriteRepository) : ViewModel() {
     private val holder = FirebaseCommentStateHolder(repository, viewModelScope)
     val state = holder.state
     fun bind(userId: String, wishId: String) = holder.bind(userId, wishId)
     fun clear() = holder.clear()
+    /** Child Details share the same session's write/Unknown guard, not independent mutation gateways. */
+    fun sharedFactory(): ViewModelProvider.Factory = factory(repository)
     fun canLeave() = holder.canLeave()
     fun canMutate(userId: String, wishId: String) = holder.canMutate(userId, wishId)
     fun withdrawActions() = holder.withdrawActions()
@@ -233,8 +252,8 @@ class FirebaseCommentViewModel(repository: CommentWriteRepository) : ViewModel()
     fun cancelEdit() = holder.cancelEdit()
     fun submit(userId: String, wishId: String, nickname: String, profileUrl: String) =
         holder.submit(userId, wishId, nickname, profileUrl)
-    fun delete(userId: String, wishId: String, comment: WishComment) =
-        holder.delete(userId, wishId, comment)
+    fun delete(userId: String, wishId: String, comment: WishComment, parent: Wish? = null) =
+        holder.delete(userId, wishId, comment, parent)
     fun restore(userId: String, wishId: String) = holder.restore(userId, wishId)
     fun dismissUndo() = holder.dismissUndo()
     fun acknowledgeRead(userId: String, wishId: String, read: CommentReadState) =

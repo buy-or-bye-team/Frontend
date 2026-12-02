@@ -62,14 +62,14 @@ class FirebaseWishReadRepositoryTest {
         fake.following.value = ReadSnapshot(emptySet(), false)
         withTimeout(2000) { while ((states.last() as? WishFeedReadState.Content)?.followingIds?.isEmpty() != true) delay(10) }
         assertTrue((states.last() as WishFeedReadState.Content).items.isEmpty())
-        assertEquals(4, fake.active)
+        assertEquals(5, fake.active)
         job.cancelAndJoin()
         assertEquals(0, fake.active)
-        assertEquals(4, fake.starts)
+        assertEquals(5, fake.starts)
     }
 
     @Test fun propagatesEachListenerFailureAndInvalidVote() = runBlocking {
-        for (source in listOf(WishReadSource.Wishes, WishReadSource.Votes, WishReadSource.Hidden, WishReadSource.Following)) {
+        for (source in listOf(WishReadSource.Wishes, WishReadSource.Votes, WishReadSource.Hidden, WishReadSource.Following, WishReadSource.Reported)) {
             val fake = FakeGateway().apply { fail = source; server() }
             val result = withTimeout(2000) { FirebaseWishReadRepository(fake).observeFeed("viewer").first { it is WishFeedReadState.Error } }
             assertEquals(WishFeedReadState.Error(source), result)
@@ -165,6 +165,7 @@ class FirebaseWishReadRepositoryTest {
     }
 
     private class FakeGateway : WishReadGateway {
+        override fun observeReportedUserIds(userId: String) = tracked(WishReadSource.Reported, reported)
         var authId = "viewer"
         override val authenticatedUserId get() = authId
         var fail: WishReadSource? = null
@@ -172,6 +173,7 @@ class FirebaseWishReadRepositoryTest {
         var starts = 0
         val wishes = MutableStateFlow(ReadSnapshot(emptyList<WishReadDocument>(), true))
         val votes = MutableStateFlow(ReadSnapshot(emptyList<VoteReadDocument>(), true))
+        val reported = MutableStateFlow(ReadSnapshot(emptySet<String>(), false))
         val hidden = MutableStateFlow(ReadSnapshot(emptySet<String>(), true))
         val following = MutableStateFlow(ReadSnapshot(emptySet<String>(), true))
         fun server() {

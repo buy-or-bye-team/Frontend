@@ -1,5 +1,7 @@
 package com.example.buyorbye.ui.my
 
+import com.example.buyorbye.ui.components.RecoveryButton
+
 import androidx.compose.foundation.background
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Box
@@ -27,7 +29,7 @@ import com.example.buyorbye.data.personal.HiddenEntry
 import com.example.buyorbye.data.personal.HiddenRecord
 
 internal fun HomeFeedUiState.mockHiddenEntries(hiddenIds: Set<String>): List<HiddenEntry> =
-    allWishes.filter { it.id in hiddenIds }.map { wish ->
+    allWishes.filter { it.id in hiddenIds && !byReportedAuthor(it) }.map { wish ->
         HiddenEntry(HiddenRecord(wish.id, 0), wish.takeIf(::canRead))
     }
 
@@ -62,9 +64,7 @@ internal fun HiddenWishesContent(
                 items(entries, key = { it.record.wishId }) { entry ->
                     val wish = entry.visibleWish
                     if (wish == null) {
-                        TextButton(onClick = { onRestore(entry.record) }, enabled = enabled(entry.record)) {
-                            Text("Unavailable wish · Undo hide")
-                        }
+                        RecoveryButton("Unavailable wish · Undo hide", { onRestore(entry.record) }, enabled = enabled(entry.record))
                     } else WishListRow(wish, referenceTime, "Undo", onAction = { onRestore(entry.record) },
                         faded = true, rowTag = "hidden_wish_${wish.id}",
                         actionEnabled = enabled(entry.record),

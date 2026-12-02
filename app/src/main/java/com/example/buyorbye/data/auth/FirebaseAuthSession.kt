@@ -76,7 +76,7 @@ class FirebaseAuthSession(
     override suspend fun checkNickname(nickname: String): NicknameAvailabilityResult =
         FirebaseSignUpAdapter(gateway).checkNickname(nickname)
 
-    override suspend fun signUp(nickname: String, email: String, password: String): SignUpResult {
+    override suspend fun signUp(nickname: String, email: String, password: String, profileImageUri: android.net.Uri?): SignUpResult {
         val ticket = generation.incrementAndGet()
         return operationMutex.withLock {
             if (ticket != generation.get()) return@withLock SignUpResult.Failure(INTERRUPTED)
@@ -84,7 +84,7 @@ class FirebaseAuthSession(
             var backendReportedSuccess = false
             try {
                 val adapter = FirebaseSignUpAdapter(gateway)
-                val result = adapter.signUp(nickname, email, password)
+                val result = adapter.signUp(nickname, email, password, profileImageUri)
                 backendReportedSuccess = result == SignUpResult.Success
                 if (ticket != generation.get()) {
                     clearAuthentication(FirebaseSessionState.SignedOut)

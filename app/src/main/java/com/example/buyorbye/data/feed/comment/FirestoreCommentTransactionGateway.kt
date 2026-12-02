@@ -1,137 +1,144 @@
 package com.example.buyorbye.data.feed.comment
 
-import com.example.buyorbye.data.feed.commentCountUpdate
-import com.example.buyorbye.data.feed.Participation
-import com.example.buyorbye.data.feed.participationFailure
-import java.time.Instant
+import com.example.buyorbye.data.feed.*
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
-import kotlinx.coroutines.tasks.await
+import java.time.Clock
 
-/** Reference Backend Comment CRUD transaction shapes; the existing Detail read listener is reused. */
+/** SDK gateway; actual operation bodies also run against the narrow transaction protocol fake. */
 class FirestoreCommentTransactionGateway(
-    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
-    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    auth: FirebaseAuth = FirebaseAuth.getInstance(),
+    firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
+) : CommentTransactionGateway by CommentTransactionOperation(FirestoreParticipationStore(auth, firestore))
+
+internal class CommentTransactionOperation(
+    private val store: ParticipationStore,
+    private val clock: Clock = Clock.systemUTC(),
 ) : CommentTransactionGateway {
-    override val authenticatedUserId: String? get() = auth.currentUser?.uid
+    override val authenticatedUserId get() = store.authenticatedUserId
 
     override suspend fun create(userId: String, wishId: String, nickname: String,
         profileUrl: String, content: String): CommentWriteResult {
-        val wishRef = firestore.collection("wishes").document(wishId)
-        val commentRef = wishRef.collection("comments").document()
+        val wishRef = "wishes/$wishId"
+        val commentId = store.newId("$wishRef/comments")
+        val commentRef = "$wishRef/comments/$commentId"
+        val userRef = "users/$userId"
+        val rewardRef = commentRewardPath(userId, wishId)
+        val historyId = store.newId("$userRef/pointHistory")
         return transact(userId) {
-            firestore.runTransaction { tx ->
+            val trimmed = content.trim()
+            if (trimmed.isEmpty()) throw Rejected("Please enter a comment.")
+            // SDK queries cannot run inside a transaction. A failed/unconfirmed query is not absence.
+            val hasEarlierComment = store.hasCommentBy(wishId, userId)
+            store.transaction { tx ->
                 checkAuth(userId)
                 val wish = tx.get(wishRef)
-                verify(tx, wish, userId, Participation.Create)
-                val now = System.currentTimeMillis()
+                val marker = tx.get(rewardRef)
+                verify(tx, wishId, wish, userId, Participation.Create)
+                val now = clock.millis()
+                val points = commentPointsFor((wish?.get("authorId") as? String).orEmpty(),
+                    userId, hasEarlierComment || marker != null)
                 tx.set(commentRef, mapOf(
-                    "commentId" to commentRef.id, "wishId" to wishId, "authorId" to userId,
-                    "authorNickname" to nickname.ifBlank { "Anonymous" },
-                    "authorProfileUrl" to profileUrl, "voteChoice" to "",
-                    "content" to content, "createdAt" to now,
-                ))
-                tx.update(wishRef, commentCountUpdate(FieldValue.increment(1L)))
-            }.await()
-            CommentWriteResult.Created(commentRef.id)
+                    "commentId" to commentId, "wishId" to wishId, "authorId" to userId,
+                    "authorNickname" to nickname.ifBlank { "Anonymous" }, "authorProfileUrl" to profileUrl,
+                    "voteChoice" to "", "content" to trimmed, "createdAt" to now))
+                tx.increment(wishRef, "commentCount", 1L)
+                tx.update(wishRef, mapOf("aiSummaryUpdatedAt" to 0L))
+                if (marker == null) tx.set(rewardRef, commentRewardRecord(wishId, now))
+                if (points > 0) {
+                    tx.increment(userRef, "points", points.toLong())
+                    tx.set("$userRef/pointHistory/$historyId", mapOf("historyId" to historyId,
+                        "amount" to points, "reason" to "Commented", "createdAt" to now))
+                }
+            }
+            CommentWriteResult.Created(commentId)
         }
     }
 
     override suspend fun update(userId: String, wishId: String, commentId: String,
-        content: String): CommentWriteResult {
-        val wishRef = firestore.collection("wishes").document(wishId)
-        val commentRef = wishRef.collection("comments").document(commentId)
-        return transact(userId) {
-            firestore.runTransaction { tx ->
-                checkAuth(userId)
-                val wish = tx.get(wishRef)
-                val comment = tx.get(commentRef)
-                if (!comment.exists()) throw Rejected("Comment not found.")
-                if (comment.getString("authorId") != userId)
-                    throw Rejected("You can only edit your own comments.")
-                verify(tx, wish, userId, Participation.Edit)
-                if (comment.getString("content") != content) {
-                    tx.update(commentRef, "content", content)
-                    tx.update(wishRef, "aiSummaryUpdatedAt", 0L)
-                }
-            }.await()
-            CommentWriteResult.Updated
+        content: String): CommentWriteResult = transact(userId) {
+        val trimmed = content.trim()
+        if (trimmed.isEmpty()) throw Rejected("Please enter the updated comment.")
+        val wishRef = "wishes/$wishId"
+        val commentRef = "$wishRef/comments/$commentId"
+        store.transaction { tx ->
+            checkAuth(userId)
+            val wish = tx.get(wishRef)
+            val comment = tx.get(commentRef) ?: throw Rejected("Comment not found.")
+            if (comment["authorId"] != userId) throw Rejected("You can only edit your own comments.")
+            verify(tx, wishId, wish, userId, Participation.Edit)
+            if (comment["content"] != trimmed) {
+                tx.update(commentRef, mapOf("content" to trimmed))
+                tx.update(wishRef, mapOf("aiSummaryUpdatedAt" to 0L))
+            }
+        }
+        CommentWriteResult.Updated
+    }
+
+    override suspend fun delete(userId: String, wishId: String, commentId: String): CommentWriteResult = transact(userId) {
+        val wishRef = "wishes/$wishId"
+        val commentRef = "$wishRef/comments/$commentId"
+        val rewardRef = commentRewardPath(userId, wishId)
+        val snapshot = store.transaction { tx ->
+            checkAuth(userId)
+            val wish = tx.get(wishRef)
+            val comment = tx.get(commentRef) ?: throw Rejected("Comment not found.")
+            val marker = tx.get(rewardRef)
+            if (comment["authorId"] != userId) throw Rejected("You can only delete your own comments.")
+            verify(tx, wishId, wish, userId, Participation.Delete)
+            val count = (((wish?.get("commentCount") as? Number)?.toLong() ?: 0L) - 1L).coerceAtLeast(0L).toInt()
+            tx.delete(commentRef)
+            if (wish != null) tx.update(wishRef, commentCountUpdate(count))
+            // Preserve legacy eligibility even when the final existing comment is deleted.
+            if (marker == null) tx.set(rewardRef, commentRewardRecord(wishId, clock.millis()))
+            DeletedFirebaseComment(wishId, commentId, comment.toMap())
+        }
+        CommentWriteResult.Deleted(snapshot)
+    }
+
+    override suspend fun restore(userId: String, snapshot: DeletedFirebaseComment): CommentWriteResult = transact(userId) {
+        val wishRef = "wishes/${snapshot.wishId}"
+        val commentRef = "$wishRef/comments/${snapshot.commentId}"
+        store.transaction { tx ->
+            checkAuth(userId)
+            val wish = tx.get(wishRef)
+            val existing = tx.get(commentRef)
+            if (existing != null && existing["authorId"] != userId)
+                throw Rejected("You can only restore your own comments.")
+            verify(tx, snapshot.wishId, wish, userId, Participation.Restore, existing != null)
+            if (existing == null) {
+                tx.set(commentRef, snapshot.data)
+                tx.increment(wishRef, "commentCount", 1L)
+                tx.update(wishRef, mapOf("aiSummaryUpdatedAt" to 0L))
+                CommentWriteResult.Restored
+            } else CommentWriteResult.AlreadyRestored
         }
     }
 
-    override suspend fun delete(userId: String, wishId: String,
-        commentId: String): CommentWriteResult {
-        val wishRef = firestore.collection("wishes").document(wishId)
-        val commentRef = wishRef.collection("comments").document(commentId)
-        return transact(userId) {
-            val snapshot = firestore.runTransaction { tx ->
-                checkAuth(userId)
-                val wish = tx.get(wishRef)
-                val comment = tx.get(commentRef)
-                if (!comment.exists()) throw Rejected("Comment not found.")
-                if (comment.getString("authorId") != userId)
-                    throw Rejected("You can only delete your own comments.")
-                verify(tx, wish, userId, Participation.Delete)
-                val nextCount = ((wish.getLong("commentCount") ?: 0L) - 1L).coerceAtLeast(0L).toInt()
-                tx.delete(commentRef)
-                if (wish.exists()) tx.update(wishRef, commentCountUpdate(nextCount))
-                DeletedFirebaseComment(wishId, commentId, comment.data.orEmpty().toMap())
-            }.await()
-            CommentWriteResult.Deleted(snapshot)
-        }
+    private fun verify(tx: ParticipationTransaction, wishId: String, wish: Map<String, Any?>?,
+        uid: String, action: Participation, alreadyRestored: Boolean = false) {
+        val profile = tx.get("users/$uid")
+        participationFailure(action, wishId, wish, uid, profile, clock.instant(), alreadyRestored)
+            ?.let { throw Rejected(it, if (it == action.closedMessage) CommentFailureReason.PurchaseResult else null) }
     }
 
-    override suspend fun restore(userId: String,
-        snapshot: DeletedFirebaseComment): CommentWriteResult {
-        val wishRef = firestore.collection("wishes").document(snapshot.wishId)
-        val commentRef = wishRef.collection("comments").document(snapshot.commentId)
-        return transact(userId) {
-            firestore.runTransaction { tx ->
-                checkAuth(userId)
-                val wish = tx.get(wishRef)
-                val existing = tx.get(commentRef)
-                if (existing.exists() && existing.getString("authorId") != userId)
-                    throw Rejected("You can only restore your own comments.")
-                verify(tx, wish, userId, Participation.Restore, existing.exists())
-                if (!existing.exists()) {
-                    tx.set(commentRef, snapshot.data)
-                    tx.update(wishRef, commentCountUpdate(FieldValue.increment(1L)))
-                    CommentWriteResult.Restored
-                } else CommentWriteResult.AlreadyRestored
-            }.await()
-        }
-    }
-
-    private fun verify(tx: com.google.firebase.firestore.Transaction,
-        wish: com.google.firebase.firestore.DocumentSnapshot, uid: String,
-        action: Participation, alreadyRestored: Boolean = false) {
-        val profile = tx.get(firestore.collection("users").document(uid))
-        participationFailure(action, wish.id, wish.data, uid, profile.data, Instant.now(), alreadyRestored)
-            ?.let { throw Rejected(it) }
-    }
-
-    private suspend fun transact(userId: String,
-        action: suspend () -> CommentWriteResult): CommentWriteResult {
+    private suspend fun transact(userId: String, action: suspend () -> CommentWriteResult): CommentWriteResult {
         if (authenticatedUserId != userId)
             return CommentWriteResult.ConfirmedFailure("Sign in again before commenting.")
         return try { action() }
-        catch (error: Rejected) { CommentWriteResult.ConfirmedFailure(error.message ?: "Comment rejected.") }
+        catch (error: Rejected) { CommentWriteResult.ConfirmedFailure(error.message ?: "Comment rejected.", error.reason) }
         catch (error: FirebaseFirestoreException) {
             when (error.code) {
-                FirebaseFirestoreException.Code.UNAUTHENTICATED ->
-                    CommentWriteResult.ConfirmedFailure("Sign in again to continue.")
-                FirebaseFirestoreException.Code.PERMISSION_DENIED,
-                FirebaseFirestoreException.Code.INVALID_ARGUMENT ->
+                FirebaseFirestoreException.Code.UNAUTHENTICATED -> CommentWriteResult.ConfirmedFailure("Sign in again to continue.")
+                FirebaseFirestoreException.Code.PERMISSION_DENIED, FirebaseFirestoreException.Code.INVALID_ARGUMENT ->
                     CommentWriteResult.ConfirmedFailure("Comment was rejected by the server.")
                 else -> CommentWriteResult.OutcomeUnknown
             }
         } catch (_: Exception) { CommentWriteResult.OutcomeUnknown }
     }
-
     private fun checkAuth(userId: String) {
         if (authenticatedUserId != userId) throw Rejected("Sign in again before commenting.")
     }
-    private class Rejected(message: String) : IllegalStateException(message)
+    private class Rejected(message: String, val reason: CommentFailureReason? = null) : IllegalStateException(message)
 }

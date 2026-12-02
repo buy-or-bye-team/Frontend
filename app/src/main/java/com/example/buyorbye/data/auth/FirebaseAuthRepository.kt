@@ -50,55 +50,16 @@ class FirebaseAuthRepository(
         }
     }
 
-    override suspend fun signUpWithEmail(
-        email: String,
-        password: String,
-        nickname: String,
-        profileImageUrl: String,
-    ): Result<UserDto> {
-        return try {
-            val trimmedNickname = nickname.trim()
-            val nicknameKey = NicknamePolicy.requireKey(trimmedNickname)
-
-            if (nicknamesCollection.document(nicknameKey).get().await().exists()) {
-                throw IllegalStateException(NicknamePolicy.ERROR_TAKEN)
-            }
-
-            val authResult = auth.createUserWithEmailAndPassword(email, password).await()
-            val firebaseUser = authResult.user
-                ?: return Result.failure(IllegalStateException(
-                    "Authentication request completed, but account status is unknown. " +
-                        "Check its status before signing up again."
-                ))
-
-            val newUser = UserDto(
-                uid = firebaseUser.uid,
-                email = email,
-                nickname = trimmedNickname,
-                profileImageUrl = profileImageUrl,
-                points = WELCOME_POINTS,
-            )
-
-            try {
-                db.runTransaction { transaction ->
-                    val nicknameRef = nicknamesCollection.document(nicknameKey)
-                    val owner = transaction.get(nicknameRef).getString("uid")
-                    if (owner != null && owner != firebaseUser.uid) {
-                        throw IllegalStateException(NicknamePolicy.ERROR_TAKEN)
-                    }
-                    createUserDocuments(transaction, newUser, nicknameKey)
-                }.await()
-            } catch (error: Exception) {
-                throw resolveSignUpProfileFailure(error) { firebaseUser.delete().await() }
-            }
-
-            Result.success(newUser)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            Result.failure(error)
-        }
+    private val signupWorkflow by lazy {
+        FirebaseSignupWorkflow(FirestoreSignupWorkflowGateway(auth, db, com.google.firebase.storage.FirebaseStorage.getInstance()))
     }
+
+    override suspend fun signUpWithEmail(email: String, password: String, nickname: String,
+        profileImageUri: android.net.Uri?): Result<UserDto> =
+        signupWorkflow.signUp(email, password, nickname, profileImageUri?.toString())
+
+    suspend fun updateProfileImage(imageUri: android.net.Uri): Result<String> =
+        signupWorkflow.updateProfileImage(imageUri.toString())
 
     override suspend fun signInWithEmail(email: String, password: String): Result<UserDto> {
         return try {
@@ -185,19 +146,16 @@ class FirebaseAuthRepository(
         }
     }
 
-    private fun createUserDocuments(transaction: Transaction, user: UserDto, nicknameKey: String) {
+    private fun createUserDocuments(transaction: Transaction, account: NewFirebaseAccount, nicknameKey: String) {
+        val user = account.user
         val userRef = usersCollection.document(user.uid)
-        val historyRef = userRef.collection("pointHistory").document()
+        val historyRef = userRef.collection("pointHistory").document(account.welcomeHistory.historyId)
 
         transaction.set(nicknamesCollection.document(nicknameKey), NicknameDto(uid = user.uid, nickname = user.nickname))
         transaction.set(userRef, user)
         transaction.set(
             historyRef,
-            PointHistoryDto(
-                historyId = historyRef.id,
-                amount = WELCOME_POINTS,
-                reason = "Sign-up welcome bonus",
-            ),
+            account.welcomeHistory,
         )
     }
 
@@ -218,7 +176,4 @@ class FirebaseAuthRepository(
         }
     }
 
-    private companion object {
-        const val WELCOME_POINTS = 100
-    }
 }

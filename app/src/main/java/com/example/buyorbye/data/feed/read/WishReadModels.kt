@@ -37,7 +37,7 @@ data class WishReadItem(val wish: Wish, val metadata: WishReadMetadata) {
     val acceptsNewParticipation: Boolean get() = metadata.status == WishReadStatus.Voting
 }
 
-enum class WishReadSource { Authentication, Wishes, Votes, Hidden, Following, Comments, Mapping, Timeout }
+enum class WishReadSource { Authentication, Wishes, Votes, Hidden, Reported, Following, Comments, Mapping, Timeout }
 
 sealed interface WishFeedReadState {
     data object Loading : WishFeedReadState
@@ -54,7 +54,7 @@ sealed interface WishFeedReadState {
     data class Error(val source: WishReadSource) : WishFeedReadState
 }
 
-interface WishReadGateway {
+interface WishReadGateway : com.example.buyorbye.data.social.ReportedUsersReadGateway {
     val authenticatedUserId: String?
     fun observeWishes(): Flow<ReadSnapshot<List<WishReadDocument>>>
     fun observeUserVotes(userId: String): Flow<ReadSnapshot<List<VoteReadDocument>>>

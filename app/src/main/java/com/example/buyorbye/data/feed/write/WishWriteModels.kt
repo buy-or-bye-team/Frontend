@@ -96,6 +96,7 @@ sealed interface WishImageUploadResult {
 }
 
 interface WishImageUploadGateway {
+    fun prepareObjectPath(userId: String, objectPath: String, uriString: String): Result<String> = Result.success(objectPath)
     suspend fun upload(userId: String, objectPath: String, uriString: String): WishImageUploadResult
 }
 

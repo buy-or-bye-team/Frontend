@@ -125,7 +125,7 @@ fun FirebaseNewWishRoute(
                 onSetEndTimeSelected = { showEndTimeScreen = true },
                 onPostWish = viewModel::submit,
                 modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
-                pointMessage = "Posting costs 30P. Balance is checked on the server.",
+                pointMessage = "Posting costs 30P.",
                 submissionMessage = state.message,
             )
         }

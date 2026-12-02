@@ -19,6 +19,9 @@ internal class FirestorePersonalWishGateway(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
 ) : PersonalWishGateway {
+    override fun observeReportedUserIds(userId: String) =
+        com.example.buyorbye.data.feed.read.FirestoreWishReadGateway(auth, db).observeReportedUserIds(userId)
+
     override val authenticatedUserId get() = auth.currentUser?.uid
 
     override suspend fun liked(uid: String) =
@@ -50,6 +53,9 @@ internal class FirestorePersonalWishGateway(
         confirmed(uid, db.collection("users").document(uid).collection("userVotes")).map {
             VoteReadDocument(it.id, it.data.orEmpty())
         }
+
+    override fun observeVotes(uid: String) =
+        com.example.buyorbye.data.feed.read.FirestoreWishReadGateway(auth, db).observeUserVotes(uid)
 
     override suspend fun byIds(uid: String, ids: List<String>): List<WishReadDocument> =
         ids.distinct().chunked(30).flatMap { chunk ->

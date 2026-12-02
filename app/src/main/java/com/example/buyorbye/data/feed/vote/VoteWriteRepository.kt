@@ -6,13 +6,12 @@ data class VoteWriteRequest(
     val userId: String,
     val wishId: String,
     val choice: VoteChoice,
-    val commentText: String = "",
     val voterNickname: String = "",
-    val voterProfileUrl: String = "",
+    val voteRewardPoints: Int = 10,
 )
 
 sealed interface VoteWriteResult {
-    data class Success(val earnedPoints: Int, val commentSubmitted: Boolean) : VoteWriteResult
+    data class Success(val earnedPoints: Int) : VoteWriteResult
     data class ConfirmedFailure(val message: String) : VoteWriteResult
     data object OutcomeUnknown : VoteWriteResult
     data object AlreadyInProgress : VoteWriteResult
@@ -49,7 +48,7 @@ class FirebaseVoteWriteRepository(
         }
         var result: VoteWriteResult = VoteWriteResult.OutcomeUnknown
         try {
-            result = gateway.submit(request.copy(commentText = request.commentText.trim()))
+            result = gateway.submit(request)
             if (result is VoteWriteResult.Success && authenticatedUserId != request.userId)
                 result = VoteWriteResult.OutcomeUnknown
             return result

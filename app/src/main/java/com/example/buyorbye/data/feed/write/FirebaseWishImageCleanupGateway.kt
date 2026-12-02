@@ -54,8 +54,8 @@ internal object WishImageObjectPolicy {
     fun isOwnedPath(userId: String, path: String): Boolean {
         val parts = path.split('/')
         if (userId.isBlank() || parts.size != 3 || parts[0] != "wish_images" ||
-            parts[1] != userId || !parts[2].endsWith(".jpg")) return false
-        val stem = parts[2].removeSuffix(".jpg")
+            parts[1] != userId || !parts[2].substringAfterLast('.', "").matches(Regex("[a-z0-9]{1,12}"))) return false
+        val stem = parts[2].substringBeforeLast('.')
         return runCatching { UUID.fromString(stem).toString() == stem }.getOrDefault(false)
     }
 }

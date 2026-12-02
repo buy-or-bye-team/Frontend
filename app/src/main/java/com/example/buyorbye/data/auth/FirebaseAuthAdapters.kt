@@ -58,10 +58,10 @@ class FirebaseSignUpAdapter(
         NicknameAvailabilityResult.Failure(error.messageOr("Nickname check failed."))
     }
 
-    override suspend fun signUp(nickname: String, email: String, password: String): SignUpResult {
+    override suspend fun signUp(nickname: String, email: String, password: String, profileImageUri: android.net.Uri?): SignUpResult {
         lastRegisteredUser = null
         return try {
-            backend.signUpWithEmail(email, password, nickname).fold(
+            backend.signUpWithEmail(email, password, nickname, profileImageUri).fold(
                 onSuccess = { user ->
                     if (user.uid.isBlank()) {
                         SignUpResult.Failure(PROFILE_INCOMPLETE)

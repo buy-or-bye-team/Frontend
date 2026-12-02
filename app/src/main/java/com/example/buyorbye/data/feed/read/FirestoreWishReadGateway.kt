@@ -52,6 +52,25 @@ class FirestoreWishReadGateway(
         awaitClose { registration.remove() }
     }
 
+    override fun observeReportedUserIds(userId: String): Flow<ReadSnapshot<Set<String>>> = callbackFlow {
+        if (!sameUser(userId)) { close(IllegalStateException("Authentication mismatch")); return@callbackFlow }
+        val registration = firestore.collection("users").document(userId).collection("reportedUsers")
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                if (!sameUser(userId) || error != null || snapshot == null) {
+                    close(error ?: IllegalStateException("Reported authors unavailable."))
+                } else try {
+                    val cached = snapshot.metadata.isFromCache || snapshot.documents.any { it.metadata.isFromCache }
+                    val pending = snapshot.metadata.hasPendingWrites() || snapshot.documents.any { it.metadata.hasPendingWrites() }
+                    val ids = if (cached || pending) emptySet() else snapshot.documents.map {
+                        check(it.id.isNotBlank() && it.getString("userId") == it.id)
+                        it.id
+                    }.toSet()
+                    trySendSnapshotOrClose(ReadSnapshot(ids, cached, pending))
+                } catch (failure: Exception) { close(failure) }
+            }
+        awaitClose { registration.remove() }
+    }
+
     override fun observeHiddenWishIds(userId: String): Flow<ReadSnapshot<Set<String>>> = callbackFlow {
         if (!sameUser(userId)) { close(IllegalStateException("Authentication mismatch")); return@callbackFlow }
         val registration = firestore.collection("users").document(userId).collection("hiddenWishes")

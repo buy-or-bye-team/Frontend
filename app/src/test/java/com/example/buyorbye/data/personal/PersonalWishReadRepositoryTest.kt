@@ -22,6 +22,7 @@ import org.junit.Test
 
 class PersonalWishReadRepositoryTest {
     private class Gateway : PersonalWishGateway {
+        override fun observeReportedUserIds(userId: String) = kotlinx.coroutines.flow.flowOf(com.example.buyorbye.data.feed.read.ReadSnapshot(emptySet<String>(), false))
         override var authenticatedUserId: String? = "viewer"
         var ownRows = emptyList<WishReadDocument>()
         var voteRows = emptyList<VoteReadDocument>()
@@ -53,6 +54,14 @@ class PersonalWishReadRepositoryTest {
     private suspend fun settled(uid: String = "viewer") =
         withTimeout(3000) { observe(uid).first { it != PersonalReadState.Loading } }
 
+    /** Live parent rebinding may report Loading before its server-confirmed content. */
+    private suspend fun Channel<PersonalReadState>.confirmedContent(): PersonalReadState.Content {
+        var next = receive()
+        while (next == PersonalReadState.Loading) next = receive()
+        assertTrue("Expected confirmed content, got $next", next is PersonalReadState.Content)
+        return next as PersonalReadState.Content
+    }
+
     private fun wish(id: String, author: String, visibility: String = "ALL", created: Long = 1L) =
         WishReadDocument(id, mapOf("title" to "Product $id", "authorId" to author, "visibility" to visibility,
             "createdAt" to created, "price" to 1234L, "status" to "BOUGHT", "deadlineMillis" to 1000L))
@@ -72,7 +81,9 @@ class PersonalWishReadRepositoryTest {
         assertEquals(listOf("new", "old"), ui.wishes.map { it.feedWishId })
         assertEquals("new", ui.wishes.first().id)
         assertEquals("Product new", ui.wishes.first().name)
-        assertTrue(ui.wishes.first().summary.contains("Followers · Bought"))
+        assertEquals("Buy 0% · 0 comments", ui.wishes.first().summary)
+        assertEquals(com.example.buyorbye.data.feed.FeedScope.Friends, content.owned.first().wish.scope)
+        assertEquals(com.example.buyorbye.data.feed.PurchaseStatus.Bought, content.owned.first().wish.purchaseStatus)
         assertEquals(1000L, content.owned.first().wish.endsAt?.toEpochMilli())
         assertEquals(1234L, content.owned.first().wish.priceMinorUnits)
     }
@@ -101,16 +112,16 @@ class PersonalWishReadRepositoryTest {
                 assertEquals(PersonalReadState.Loading, events.receive())
                 user.value = ReadSnapshot(profile, false)
                 fun PersonalReadState.ids() = (this as PersonalReadState.Content).voted.map { it.wish.id }
-                assertEquals(listOf("a","f"), events.receive().ids())
+                assertEquals(listOf("a","f"), events.confirmedContent().ids())
                 user.value = ReadSnapshot(profile, false, hasPendingWrites = true)
                 assertEquals(PersonalReadState.Loading, events.receive())
                 user.value = ReadSnapshot(profile.copy(followingIds = emptyList(), points = 130), false)
-                val revoked = events.receive() as PersonalReadState.Content
+                val revoked = events.confirmedContent()
                 assertEquals(listOf("a","f"), revoked.ids())
                 assertEquals(listOf("a"), revoked.voted.filter { it.wish.isAccessible }.map { it.wish.id })
                 assertEquals("130 P", revoked.toMyPage().balance)
                 user.value = ReadSnapshot(profile, false)
-                assertEquals(listOf("a","f"), events.receive().ids())
+                assertEquals(listOf("a","f"), events.confirmedContent().ids())
             }
             assertEquals(1, gateway.loads)
         } finally {
@@ -166,7 +177,7 @@ class PersonalWishReadRepositoryTest {
                 permissions.subscriptionCount.first { it == 1 }
                 assertTrue(events.tryReceive().isFailure)
                 permissions.emit(Result.success(ReadSnapshot(profile, false)))
-                assertEquals("private", (events.receive() as PersonalReadState.Content).voted.single().wish.id)
+                assertEquals("private", events.confirmedContent().voted.single().wish.id)
                 permissions.emit(Result.failure(IllegalStateException("permission revoked")))
                 assertEquals(PersonalReadState.Error, events.receive())
             }

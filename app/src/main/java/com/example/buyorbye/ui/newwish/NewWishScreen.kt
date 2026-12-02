@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -481,53 +483,56 @@ private fun PhotoSection(
             }
         }
     } else {
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            photoUris.forEachIndexed { index, uri ->
-                Box(Modifier.size(76.dp)) {
-                    AsyncImage(
-                        model = uri,
-                        contentDescription = stringResource(R.string.new_wish_photo_description, index + 1),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .size(28.dp)
-                            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
-                            .clickable(enabled = enabled) { onRemovePhoto(uri) }
-                            .semantics {
-                                role = Role.Button
-                                contentDescription = "Remove photo ${index + 1}"
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("×", color = Color.White, fontSize = 18.sp, textAlign = TextAlign.Center)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val availableWidth = maxWidth
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()).widthIn(min = availableWidth)
+                    .testTag("new_wish_photo_strip"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                photoUris.forEachIndexed { index, uri ->
+                    Box(Modifier.size(76.dp)) {
+                        AsyncImage(
+                            model = uri,
+                            contentDescription = stringResource(R.string.new_wish_photo_description, index + 1),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(28.dp)
+                                .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
+                                .clickable(enabled = enabled) { onRemovePhoto(uri) }
+                                .semantics {
+                                    role = Role.Button
+                                    contentDescription = "Remove photo ${index + 1}"
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("×", color = Color.White, fontSize = 18.sp, textAlign = TextAlign.Center)
+                        }
                     }
                 }
-            }
-            if (photoUris.size < 5) {
-                Box(
-                    modifier = Modifier
-                        .size(76.dp)
-                        .border(1.dp, NewWishPhotoBorder, RoundedCornerShape(10.dp))
-                        .clickable(enabled = enabled, role = Role.Button, onClick = onAddPhotos),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "+",
-                        color = NewWishText,
-                        style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 24.sp),
-                    )
+                if (photoUris.size < 5) {
+                    Box(
+                        modifier = Modifier
+                            .size(76.dp)
+                            .border(1.dp, NewWishPhotoBorder, RoundedCornerShape(10.dp))
+                            .clickable(enabled = enabled, role = Role.Button, onClick = onAddPhotos),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "+",
+                            color = NewWishText,
+                            style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 24.sp),
+                        )
+                    }
                 }
             }
         }
     }
 }
-
 @Composable
 private fun LabeledInput(
     label: String,

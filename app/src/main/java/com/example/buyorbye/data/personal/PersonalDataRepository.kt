@@ -74,18 +74,20 @@ internal class PersonalDataRepository(
     }
 
     suspend fun getLikedWishes(userId: String): Result<List<Wish>> = try {
-        getLikedWishes(userId, verifiedUser(profiles(userId).first { it.confirmed }, userId))
+        getLikedWishes(userId, verifiedUser(profiles(userId).first { it.confirmed }, userId),
+            wishes.observeReportedUserIds(userId).first { it.confirmed }.value)
     } catch (cancelled: CancellationException) { throw cancelled }
       catch (failure: Exception) { Result.failure(failure) }
 
-    private suspend fun getLikedWishes(userId: String, profile: UserDto): Result<List<Wish>> = try {
+    private suspend fun getLikedWishes(userId: String, profile: UserDto, reported: Set<String>): Result<List<Wish>> = try {
         val votes = wishes.votes(userId).associate { it.documentId to WishReadMapper.vote(it, userId) }
         val following = profile.followingIds.toSet()
         val rows = wishes.liked(userId).map { doc ->
             val wish = checkNotNull(WishReadMapper.map(doc, userId, votes[doc.documentId])).wish
             check(wish.isLikedByCurrentUser)
             wish.copy(isAccessible = canRead(wish, userId, following))
-        }.sortedWith(compareByDescending<Wish> { it.createdAt }.thenBy { it.id })
+        }.filterNot { com.example.buyorbye.data.social.isByReportedAuthor(it.authorUserId, userId, reported) }
+            .sortedWith(compareByDescending<Wish> { it.createdAt }.thenBy { it.id })
         check(wishes.authenticatedUserId == userId)
         Result.success(rows)
     } catch (cancelled: CancellationException) { throw cancelled }
@@ -93,10 +95,10 @@ internal class PersonalDataRepository(
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun liked(uid: String): Flow<PersonalDataState<List<Wish>>> {
-        return profiles(uid).transformLatest { snapshot ->
+        return combine(profiles(uid), wishes.observeReportedUserIds(uid)) { user, reported -> user to reported }.transformLatest { (snapshot, reported) ->
             emit(PersonalDataState.Loading)
-            if (snapshot.confirmed) {
-                val rows = getLikedWishes(uid, verifiedUser(snapshot, uid)).getOrThrow()
+            if (snapshot.confirmed && reported.confirmed) {
+                val rows = getLikedWishes(uid, verifiedUser(snapshot, uid), reported.value).getOrThrow()
                 emit(PersonalDataState.Content(rows))
             }
         }.guarded()
@@ -108,11 +110,11 @@ internal class PersonalDataRepository(
             val records = data.hidden(uid).sortedByDescending { it.hiddenAt }
             emit(records to loadWishes(uid, records.map { it.wishId }))
         }
-        return combine(lookup, profiles(uid)) { (records, parents), user ->
-            if (!user.confirmed) PersonalDataState.Loading
+        return combine(lookup, profiles(uid), wishes.observeReportedUserIds(uid)) { (records, parents), user, reported ->
+            if (!user.confirmed || !reported.confirmed) PersonalDataState.Loading
             else {
                 val following = verifiedUser(user, uid).followingIds.toSet()
-                PersonalDataState.Content(records.map { record ->
+                PersonalDataState.Content(records.filterNot { com.example.buyorbye.data.social.isByReportedAuthor(parents[it.wishId]?.authorUserId, uid, reported.value) }.map { record ->
                     HiddenEntry(record, parents[record.wishId]?.takeIf { canRead(it, uid, following) })
                 })
             }

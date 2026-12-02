@@ -1,5 +1,10 @@
 package com.example.buyorbye.ui.points
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -58,27 +64,37 @@ fun PointsScreen(
             .testTag("points_screen"),
     ) {
         PointsTopBar(onBack)
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        val headers = remember { mutableStateMapOf<Int, Int>() }
+        val remaining = (maxHeight - 16.dp - 36.dp - with(LocalDensity.current) {
+            headers.values.sum().toDp()
+        }).coerceAtLeast(0.dp)
         LazyColumn(
             state = rememberLazyListState(),
             modifier = Modifier.fillMaxSize().testTag("points_content"),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { PointBalanceCard(data.balance) }
-            item { MonthlyPointSummary(data.earnedThisMonth, data.spentThisMonth) }
+            item { Box(Modifier.onSizeChanged { headers[0] = it.height }) { PointBalanceCard(data.balance) } }
+            item { Box(Modifier.onSizeChanged { headers[1] = it.height }) { MonthlyPointSummary(data.earnedThisMonth, data.spentThisMonth) } }
             item {
                 Text(
                     text = "Point history",
                     color = PrimaryText,
                     style = pointStyle(16, FontWeight.Bold),
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.onSizeChanged { headers[2] = it.height }.padding(top = 4.dp),
                 )
             }
             itemsIndexed(data.history, key = { index, row -> row.historyId ?: index }) { index, item ->
                 PointHistoryRow(item, index)
             }
-            if (data.history.isEmpty()) item { Text("No point history yet.", color = SecondaryText) }
+            if (data.history.isEmpty()) item {
+                Box(Modifier.fillMaxWidth().heightIn(min = remaining).testTag("points_empty_region"), contentAlignment = Alignment.Center) {
+                    Text("No point history yet.", color = SecondaryText, modifier = Modifier.testTag("points_empty_text"))
+                }
+            }
         }
+    }
     }
 }
 

@@ -6,6 +6,7 @@ data class WishComment(
     val authorNickname: String,
     val content: String,
     val isOwnedByCurrentUser: Boolean = false,
+    val authorUserId: String? = null,
 ) {
     init {
         require(id.isNotBlank()) { "Comment id must not be blank" }

@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WishInteractionStateTest {
+    private fun wish(id: String) = MockFeedRepository().getWishes().first().copy(id = id, authorUserId = "author")
     @Test
     fun likedCountIsIndependentPerWishAndTogglesWithoutGoingNegative() {
         val state = WishInteractionState()
@@ -34,8 +35,8 @@ class WishInteractionStateTest {
         state.hide("a")
         state.hide("a")
         assertEquals(setOf("a"), state.hiddenIds)
-        assertTrue(state.report("a"))
-        assertFalse(state.report("a"))
+        assertTrue(state.report(wish("a"), "Spam").isSuccess)
+        assertFalse(state.report(wish("a"), "Spam").isSuccess)
         assertEquals(setOf("a"), state.reportedIds)
         state.restore("a")
         assertTrue(state.hiddenIds.isEmpty())
@@ -73,7 +74,7 @@ class WishInteractionStateTest {
         val state = WishInteractionState()
         state.toggleLiked("a")
         state.hide("b")
-        state.report("c")
+        state.report(wish("c"), "Spam").isSuccess
         state.clear()
         assertTrue(state.likedIds.isEmpty())
         assertEquals(0, state.likeCount("a"))
@@ -100,7 +101,7 @@ class WishInteractionStateTest {
     fun restorePreservesLikeAndReport() {
         val state = WishInteractionState()
         state.toggleLiked("a")
-        state.report("a")
+        state.report(wish("a"), "Spam").isSuccess
         state.hide("a")
         state.restore("a")
         assertEquals(setOf("a"), state.likedIds)

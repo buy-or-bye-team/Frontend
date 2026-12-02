@@ -67,7 +67,7 @@ class MyPageScreenTest {
         composeRule.onNodeWithTag("my_menu_button").performClick()
         composeRule.onNodeWithTag("my_profile_avatar").assertIsDisplayed()
         composeRule.onNodeWithText("@nickname").assertIsDisplayed()
-        composeRule.onNodeWithText("Add a short bio").assertIsDisplayed()
+        composeRule.onNodeWithText("Add a short bio").assertDoesNotExist()
         composeRule.onNodeWithText("2").assertIsDisplayed()
         composeRule.onNodeWithText("Wishes").assertIsDisplayed()
         composeRule.onNodeWithText("5").assertIsDisplayed()

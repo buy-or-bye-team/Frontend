@@ -8,6 +8,7 @@ import com.example.buyorbye.ui.points.PointsMockData
 data class MyPageProfile(
     val nickname: String,
     val bio: String,
+    val profileImageUrl: String? = null,
 )
 
 data class MyPageWish(

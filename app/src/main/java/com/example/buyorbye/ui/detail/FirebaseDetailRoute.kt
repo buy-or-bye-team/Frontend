@@ -1,5 +1,9 @@
 package com.example.buyorbye.ui.detail
 
+import com.example.buyorbye.ui.components.ReadStateFrame
+
+import com.example.buyorbye.ui.components.visibleFeedback
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -15,6 +19,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -28,6 +35,8 @@ import com.example.buyorbye.ui.comment.FirebaseCommentViewModel
 import com.example.buyorbye.ui.comment.FirebaseCommentUiState
 import com.example.buyorbye.ui.like.FirebaseLikeViewModel
 import com.example.buyorbye.ui.components.ConfirmationDialog
+import com.example.buyorbye.ui.navigation.commentAuthorUid
+import com.example.buyorbye.ui.vote.FirebaseVotePhase
 
 @Composable
 fun FirebaseDetailRoute(
@@ -44,8 +53,14 @@ fun FirebaseDetailRoute(
     deleteRepository: WishDeleteRepository,
     isSessionActive: (String) -> Boolean,
     onDeleted: () -> Unit,
+    onWishAuthorClick: ((String) -> Unit)?,
+    onCommentAuthorClick: ((String) -> Unit)? = null,
+    retainReadSessionOnDispose: Boolean = false,
+    sessionStore: ViewModelStore? = null,
 ) {
-    val deleteViewModel: FirebaseWishDeleteViewModel = viewModel(
+    val deleteViewModel: FirebaseWishDeleteViewModel = if (sessionStore != null) remember(sessionStore, uid, wishId) {
+        ViewModelProvider(sessionStore, FirebaseWishDeleteViewModel.factory(uid, wishId, deleteRepository))[FirebaseWishDeleteViewModel::class.java]
+    } else viewModel(
         key = "firebase-delete-$uid-$wishId",
         factory = FirebaseWishDeleteViewModel.factory(uid, wishId, deleteRepository),
     )
@@ -75,7 +90,7 @@ fun FirebaseDetailRoute(
     val likeUi by likeViewModel.state.collectAsStateWithLifecycle()
     DisposableEffect(viewModel, uid, wishId) {
         viewModel.bind(uid, wishId)
-        onDispose { viewModel.clear() }
+        onDispose { if (!retainReadSessionOnDispose || !isSessionActive(uid)) viewModel.clear() }
     }
     LaunchedEffect(uid, wishId) { commentViewModel.bind(uid, wishId) }
     val state = if (observed.uid == uid && observed.wishId == wishId) observed
@@ -104,15 +119,16 @@ fun FirebaseDetailRoute(
             summary = if (viewModel.hasSummarySession(uid)) state.summary else DetailSummary.Hidden,
             onRequestSummary = viewModel::requestSummary,
             voteState = voteUi.forWish(wishId),
+            isOwner = uid.isNotBlank() && detail.item.wish.authorUserId == uid,
             voteEnabled = detail.item.acceptsNewParticipation && isSessionActive(uid) && voteViewModel.canVote(uid, detail.item.wish),
-            onVote = { choice, comment ->
+            onVote = { choice ->
                 latestItem()?.takeIf { it.acceptsNewParticipation && isSessionActive(uid) }?.let {
-                    voteViewModel.submit(uid, it.wish, choice, comment, voterNickname, voterProfileUrl)
+                    voteViewModel.submit(uid, it.wish, choice, voterNickname)
                 }
             },
             onVoteReadConfirmed = { voteViewModel.acknowledgeRead(uid, detail.item.wish) },
             likeEnabled = isSessionActive(uid) && likeViewModel.canToggle(uid, detail.item),
-            likeMessage = if (likeUi.userId == uid) likeUi.forWish(wishId).message else null,
+            likeMessage = if (likeUi.userId == uid) likeUi.forWish(wishId).visibleFeedback() else null,
             onLike = { if (isSessionActive(uid)) likeViewModel.toggle(uid, detail.item) },
             commentState = commentUi,
             commentEnabled = open && isSessionActive(uid) && state.comments is CommentReadState.Content &&
@@ -129,6 +145,22 @@ fun FirebaseDetailRoute(
             onCommentDelete = { if (commentsOpen()) commentViewModel.delete(uid, wishId, it) },
             onCommentUndo = { if (commentsOpen()) commentViewModel.restore(uid, wishId) },
             onCommentUndoExpired = commentViewModel::dismissUndo,
+            onWishAuthorClick = onWishAuthorClick?.let { openProfile -> { authorId ->
+                val author = commentAuthorUid(authorId)
+                if (author != null && isSessionActive(uid) && latestItem()?.wish?.authorUserId == author &&
+                    deleteViewModel.canLeave() && deletion.phase != FirebaseWishDeletePhase.Confirming &&
+                    commentViewModel.canLeave() && voteViewModel.state.value.forWish(wishId).phase != FirebaseVotePhase.Submitting)
+                    openProfile(author)
+            } },
+            onCommentAuthorClick = onCommentAuthorClick?.let { openProfile -> { authorId ->
+                val current = viewModel.uiState.value
+                val author = commentAuthorUid(authorId)
+                if (author != null && isSessionActive(uid) && latestItem() != null &&
+                    deleteViewModel.canLeave() && deletion.phase != FirebaseWishDeletePhase.Confirming &&
+                    commentViewModel.canLeave() && voteViewModel.state.value.forWish(wishId).phase != FirebaseVotePhase.Submitting &&
+                    (current.comments as? CommentReadState.Content)?.items?.any { it.authorUserId == author } == true)
+                    openProfile(author)
+            } },
             onLogout = { if (commentViewModel.canLeave()) { deleteViewModel.invalidate(); onLogout() } },
             logoutEnabled = commentViewModel.canLeave(),
             onRetryComments = viewModel::retryComments,
@@ -138,33 +170,16 @@ fun FirebaseDetailRoute(
             } else null,
             deleteEnabled = deleteViewModel.canRequest(detail.item.wish.authorUserId, serverConfirmed = true),
             deleteMessage = deletion.message)
-        else -> Column(
-            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            when (detail) {
-                WishDetailReadState.Loading -> {
-                    CircularProgressIndicator()
-                    Text("Checking Wish access on the server...")
-                }
-                WishDetailReadState.Missing -> Text("Wish is unavailable.")
-                WishDetailReadState.Restricted -> Text("This Wish is not available to you.")
-                WishDetailReadState.Invalid -> Text("Wish data could not be displayed.")
-                is WishDetailReadState.Error -> {
-                    Text("Could not load Wish. Check your connection and try again.")
-                    Button(onClick = viewModel::retry) { Text("Retry") }
-                }
-                else -> Unit
-            }
-            deletion.message?.let { Text(it) }
-            Button(onClick = ::guardedBack,
-                enabled = deleteViewModel.canLeave() && commentViewModel.canLeave()) { Text("Back to feed") }
-            Button(onClick = { if (commentViewModel.canLeave()) { deleteViewModel.invalidate(); onLogout() } },
-                enabled = commentViewModel.canLeave()) { Text("Log out") }
-        }
+        else -> ReadStateFrame("Wish details", when (detail) {
+            WishDetailReadState.Loading -> "Loading Wish…"
+            WishDetailReadState.Missing -> "Wish is unavailable."
+            WishDetailReadState.Restricted -> "This Wish is not available to you."
+            WishDetailReadState.Invalid -> "Wish data could not be displayed."
+            else -> "Could not load Wish. Check your connection and try again."
+        }, loading = detail == WishDetailReadState.Loading, onBack = ::guardedBack,
+            onRetry = if (detail is WishDetailReadState.Error) viewModel::retry else null)
     }
+
     if (deletion.phase == FirebaseWishDeletePhase.Confirming) {
         ConfirmationDialog(
             title = "Delete this Wish?",

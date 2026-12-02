@@ -102,13 +102,15 @@ class FirebaseAuthAdaptersTest {
 
     @Test
     fun signUpMapsSuccessAndPreservesBackendUidProfileAndWelcomePoints() = runBlocking {
-        val gateway = FakeGateway().apply { signUpResult = Result.success(profile) }
+        val signup = newFirebaseAccount(profile.uid, profile.email, profile.nickname, profile.profileImageUrl,
+            "welcome", 1234L).user
+        val gateway = FakeGateway().apply { signUpResult = Result.success(signup) }
         val adapter = FirebaseSignUpAdapter(gateway)
 
         assertEquals(SignUpResult.Success, adapter.signUp("qa_user", "qa@example.test", "password123"))
-        assertSame(profile, adapter.lastRegisteredUser)
+        assertSame(signup, adapter.lastRegisteredUser)
         assertEquals("firebase-uid-123", adapter.lastRegisteredUser?.uid)
-        assertEquals(100, adapter.lastRegisteredUser?.points)
+        assertEquals(200, adapter.lastRegisteredUser?.points)
         assertEquals(Triple("qa@example.test", "password123", "qa_user"), gateway.signUpRequest)
     }
 
@@ -229,7 +231,7 @@ class FirebaseAuthAdaptersTest {
             email: String,
             password: String,
             nickname: String,
-            profileImageUrl: String,
+            profileImageUri: android.net.Uri?,
         ): Result<UserDto> {
             signUpRequest = Triple(email, password, nickname)
             signUpException?.let { throw it }

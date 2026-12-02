@@ -30,6 +30,21 @@ import org.junit.Test
 
 class AlertsScreenTest {
     @get:Rule val composeRule = createComposeRule()
+    @Test fun firebaseAlertHasNoViewWishButtonAndKeepsReadAndResultExpansion() {
+        val alert = com.example.buyorbye.data.alerts.InboxAlert(
+            com.example.buyorbye.data.alerts.AlertReceipt("result", "viewer", 0, false),
+            com.example.buyorbye.data.alerts.AlertBody("RESULT", "author", "Nickname", "wish", "Result received", "BUY", "BOUGHT", 4.0, "Useful"),
+            accessibleWishId = "wish")
+        var reads = 0
+        composeRule.setContent { BuyOrByeTheme {
+            FirebaseAlertsContent(com.example.buyorbye.data.alerts.InboxState.Content(listOf(alert)), emptyMap(),
+                java.time.format.DateTimeFormatter.ISO_INSTANT.withZone(java.time.ZoneOffset.UTC), {}, { reads++ }, {})
+        } }
+        composeRule.onNodeWithText("View wish").assertDoesNotExist()
+        composeRule.onNodeWithTag("alert_row_result").performClick()
+        composeRule.onNodeWithTag("alert_result_card_result", useUnmergedTree = true).assertExists()
+        composeRule.runOnIdle { assertEquals(1, reads) }
+    }
 
     private fun showScreen(modifier: Modifier = Modifier) {
         composeRule.setContent {

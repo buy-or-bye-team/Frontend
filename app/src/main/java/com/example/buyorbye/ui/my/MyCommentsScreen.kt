@@ -24,6 +24,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.example.buyorbye.data.feed.DeletedCommentSnapshot
 import com.example.buyorbye.data.feed.Wish
 import com.example.buyorbye.data.feed.votePercentages
+import com.example.buyorbye.data.feed.comment.*
 import kotlinx.coroutines.launch
 
 data class OwnedCommentUiData(val commentId: String, val wish: Wish, val content: String)
@@ -60,18 +62,29 @@ fun MyCommentsScreen(
     undoSequence: Int? = null,
     serverUndo: () -> Unit = {},
     expireUndo: () -> Unit = {},
+    deleteRestriction: (OwnedCommentUiData) -> String? = { null },
+    restrictionSequence: Int? = null,
 ) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val undo = rememberUpdatedState(serverUndo)
     val expire = rememberUpdatedState(expireUndo)
+    LaunchedEffect(restrictionSequence) {
+        if (restrictionSequence != null && restrictionSequence > 0) {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(PURCHASE_RESULT_COMMENT_DELETE_MESSAGE)
+        }
+    }
     LaunchedEffect(undoSequence) {
         if (undoSequence != null) {
             if (snackbar.showSnackbar("Comment deleted.", "Undo", duration = SnackbarDuration.Short) ==
                 SnackbarResult.ActionPerformed) undo.value() else expire.value()
         }
     }
-    Scaffold(containerColor = Color.White, snackbarHost = { SnackbarHost(snackbar) },
+    Scaffold(containerColor = Color.White, snackbarHost = {
+        SnackbarHost(snackbar) { data -> Snackbar(data, containerColor = Color(0xFF111827),
+            contentColor = Color.White, actionColor = Color.White, modifier = Modifier.testTag("my_comments_snackbar")) }
+    },
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
             .testTag("my_comments_screen")) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -116,19 +129,29 @@ fun MyCommentsScreen(
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Spacer(Modifier.weight(1f))
                                 Text("Delete", color = listMuted, style = listText(12, FontWeight.Medium),
-                                    modifier = Modifier.clickable(enabled = comment.wish.isAccessible && comment.wish.purchaseStatus == com.example.buyorbye.data.feed.PurchaseStatus.Voting && deleteEnabled(comment), role = Role.Button) {
-                                        if (serverDelete != null) {
-                                            serverDelete(comment)
+                                    modifier = Modifier.clickable(enabled = comment.wish.isAccessible &&
+                                        (purchaseResultDeleteMessage(comment.wish) != null || deleteEnabled(comment)), role = Role.Button) {
+                                        val restriction = purchaseResultDeleteMessage(comment.wish) ?: deleteRestriction(comment)
+                                        if (restriction != null) {
+                                            scope.launch {
+                                                snackbar.currentSnackbarData?.dismiss()
+                                                snackbar.showSnackbar(restriction)
+                                            }
                                             return@clickable
                                         }
+                                        requestCommentDelete(comment.wish) {
+                                        if (serverDelete != null) {
+                                            serverDelete(comment)
+                                        } else {
                                         val deleted = onDelete(comment.wish.id, comment.commentId)
-                                            ?: return@clickable
-                                        scope.launch {
+                                        if (deleted != null) scope.launch {
                                             snackbar.currentSnackbarData?.dismiss()
                                             if (snackbar.showSnackbar("Comment deleted.", "Undo",
                                                     duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
                                                 onUndoDelete(deleted)
                                             }
+                                        }
+                                        }
                                         }
                                     }.testTag("delete_comment_${comment.commentId}"))
                             }

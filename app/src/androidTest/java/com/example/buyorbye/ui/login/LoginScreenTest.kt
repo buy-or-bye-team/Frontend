@@ -39,12 +39,19 @@ class LoginScreenTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun signedInHomeTitleKeepsNicknameWithoutBackendBranding() {
+    fun firebaseRootShellUsesBottomTabsWithoutTemporaryHeader() {
         composeRule.setContent {
-            com.example.buyorbye.ui.home.SignedInHomeTitle("qa_front1")
+            BuyOrByeTheme {
+                com.example.buyorbye.ui.navigation.MainNavigationShell(
+                    selectedTab = com.example.buyorbye.ui.navigation.MainTab.Home,
+                    showBottomBar = true, onSelect = {},
+                ) { androidx.compose.material3.Text("Home content") }
+            }
         }
-        composeRule.onNodeWithText("Home · qa_front1").assertIsDisplayed()
-        composeRule.onNodeWithText("Firebase feed · qa_front1").assertDoesNotExist()
+        composeRule.onNodeWithTag("main_bottom_navigation").assertIsDisplayed()
+        composeRule.onNodeWithText("People").assertIsDisplayed()
+        composeRule.onNodeWithText("Backend", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Log out").assertDoesNotExist()
     }
 
     @Test

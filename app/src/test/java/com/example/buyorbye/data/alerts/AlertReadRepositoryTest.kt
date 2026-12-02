@@ -29,6 +29,7 @@ class AlertReadRepositoryTest {
     private fun parent(author: String = "owner", visibility: String = "FRIENDS") = WishReadDocument("wish",
         mapOf("authorId" to author, "visibility" to visibility, "title" to "Private title", "price" to 10L, "createdAt" to 1L))
     private class Wishes : WishReadGateway {
+        override fun observeReportedUserIds(userId: String) = kotlinx.coroutines.flow.flowOf(com.example.buyorbye.data.feed.read.ReadSnapshot(emptySet<String>(), false))
         override var authenticatedUserId: String? = "viewer"
         val following = MutableStateFlow(ReadSnapshot(setOf("owner"), false))
         val hidden = MutableStateFlow(ReadSnapshot(emptySet<String>(), false))

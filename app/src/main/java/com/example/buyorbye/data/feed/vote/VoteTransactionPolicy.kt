@@ -13,7 +13,7 @@ internal data class VoteEffect(
 
 internal object VoteTransactionPolicy {
     fun effect(previous: VoteChoice?, next: VoteChoice, buyCount: Int, byeCount: Int,
-        hasComment: Boolean): VoteEffect {
+        voteRewardPoints: Int = 10): VoteEffect {
         val first = previous == null
         val changed = previous != next
         val buyDelta = (if (next == VoteChoice.Buy && changed) 1 else 0) -
@@ -23,6 +23,6 @@ internal object VoteTransactionPolicy {
         return VoteEffect(changed, first,
             (buyCount.toLong() + buyDelta).coerceAtLeast(0).toInt(),
             (byeCount.toLong() + byeDelta).coerceAtLeast(0).toInt(),
-            if (first) if (hasComment) 20 else 10 else 0)
+            if (first) voteRewardPoints.coerceAtLeast(0) else 0)
     }
 }

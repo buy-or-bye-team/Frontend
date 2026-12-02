@@ -98,6 +98,7 @@ internal fun WishCard(
     onHideClick: () -> Unit = {},
     onReportClick: () -> Unit = {},
     readOnly: Boolean = false,
+    allowAuthorProfile: Boolean = false,
     readMetadata: WishReadMetadata? = null,
     allowReadOnlyDetail: Boolean = false,
     voteEnabled: Boolean = !readOnly,
@@ -141,6 +142,7 @@ internal fun WishCard(
             onHideClick = onHideClick,
             onReportClick = onReportClick,
             readOnly = readOnly,
+            allowAuthorProfile = allowAuthorProfile,
             authorProfileUrl = readMetadata?.authorProfileUrl,
             allowServerHide = allowServerHide,
             allowServerReport = allowServerReport,
@@ -178,7 +180,7 @@ internal fun WishCard(
                 AsyncImage(
                     model = photoUri,
                     contentDescription = stringResource(R.string.wish_product_image),
-                    contentScale = ContentScale.Crop,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
                     onError = { if (readOnly) imageFailed = true },
                 )
@@ -292,8 +294,9 @@ private fun WishCardHeader(
     hideEnabled: Boolean,
     allowFollowInReadOnly: Boolean = false,
     followEnabled: Boolean = false,
+    allowAuthorProfile: Boolean = false,
 ) {
-    val authorModifier = wish.authorUserId?.takeUnless { readOnly }?.let { userId ->
+    val authorModifier = wish.authorUserId?.takeIf { !readOnly || allowAuthorProfile }?.let { userId ->
         Modifier.clickable(role = Role.Button) { onAuthorClick(userId) }
     } ?: Modifier
     Row(
@@ -306,7 +309,7 @@ private fun WishCardHeader(
                 contentDescription = null,
                 error = painterResource(R.drawable.ic_signup_default_avatar),
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(28.dp).clip(CircleShape)
+                modifier = authorModifier.size(28.dp).clip(CircleShape)
                     .testTag("wish_author_avatar_${wish.id}"),
             )
         } else {
@@ -392,15 +395,6 @@ private fun WishDetails(
         CategoryTag(wish.category, colors)
         if (readOnly && wish.cardVariant == WishCardVariant.AccentContrast) {
             Text("Urgent", color = colors.deadlineText, style = cardLabelStyle())
-        }
-        if (readOnly) {
-            val status = when (readMetadata?.status) {
-                WishReadStatus.Voting -> "Voting"
-                WishReadStatus.Bought -> "Bought"
-                WishReadStatus.NotBought -> "Not bought"
-                null -> null
-            }
-            if (status != null) Text(status, color = CardSecondaryText, style = cardLabelStyle())
         }
         if (wish.localVote != null) {
             VotedChip(wish.localVote, modifier = Modifier.testTag("wish_voted_${wish.id}"))

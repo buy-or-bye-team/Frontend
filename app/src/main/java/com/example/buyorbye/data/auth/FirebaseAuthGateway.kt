@@ -11,7 +11,7 @@ interface FirebaseAuthGateway {
         email: String,
         password: String,
         nickname: String,
-        profileImageUrl: String = "",
+        profileImageUri: android.net.Uri? = null,
     ): Result<UserDto>
 
     suspend fun checkNickname(nickname: String): Result<Boolean>

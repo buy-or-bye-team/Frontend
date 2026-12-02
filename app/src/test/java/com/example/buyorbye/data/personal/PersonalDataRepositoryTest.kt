@@ -26,6 +26,7 @@ class PersonalDataRepositoryTest {
     private var records = emptyList<HiddenRecord>()
     private var deny = false
     private val store = object : PersonalWishGateway, PersonalDataGateway {
+        override fun observeReportedUserIds(userId: String) = kotlinx.coroutines.flow.flowOf(com.example.buyorbye.data.feed.read.ReadSnapshot(emptySet<String>(), false))
         override val authenticatedUserId get() = actor
         override suspend fun liked(uid: String): List<WishReadDocument> {
             check(uid == actor && !deny)

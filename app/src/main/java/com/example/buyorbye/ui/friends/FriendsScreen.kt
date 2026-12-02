@@ -1,5 +1,12 @@
 package com.example.buyorbye.ui.friends
 
+import com.example.buyorbye.ui.components.RecoveryButton
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -126,10 +133,14 @@ fun FriendsScreen(
         Box(Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
             Text("People", color = Primary, style = friendStyle(18, FontWeight.Bold))
         }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        var headerHeight by remember { mutableIntStateOf(0) }
+        val emptyHeight = (maxHeight - 12.dp - with(LocalDensity.current) { headerHeight.toDp() }).coerceAtLeast(0.dp)
         Column(
-            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp).testTag("friends_content"),
         ) {
+            Column(Modifier.fillMaxWidth().onSizeChanged { headerHeight = it.height }) {
             Spacer(Modifier.height(8.dp))
             BasicTextField(
                 value = searchQuery,
@@ -169,8 +180,9 @@ fun FriendsScreen(
             Spacer(Modifier.height(12.dp))
             statusMessage?.let { message ->
                 Text(message, color = Secondary, style = friendStyle(13, FontWeight.Normal))
-                if (onRetry != null) Button(onClick = onRetry) { Text("Retry") }
+                if (onRetry != null) RecoveryButton("Retry", onRetry)
                 Spacer(Modifier.height(12.dp))
+            }
             }
             if (visibleUsers.isEmpty()) {
                 val message = when {
@@ -179,8 +191,8 @@ fun FriendsScreen(
                     selectedTab == FriendsTab.Following -> "Not following anyone yet"
                     else -> "No followers yet"
                 }
-                if (message != null) Box(Modifier.fillMaxWidth().padding(top = 28.dp), contentAlignment = Alignment.Center) {
-                    Text(message, color = Muted, style = friendStyle(14, FontWeight.Normal))
+                if (message != null) Box(Modifier.fillMaxWidth().heightIn(min = emptyHeight).testTag("people_empty_region"), contentAlignment = Alignment.Center) {
+                    Text(message, color = Muted, style = friendStyle(14, FontWeight.Normal), modifier = Modifier.testTag("people_empty_text"))
                 }
             } else {
                 visibleUsers.forEachIndexed { index, user ->
@@ -198,6 +210,7 @@ fun FriendsScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
+        }
         }
         if (showBottomNavigation) FriendsBottomNavigation()
     }
@@ -237,8 +250,8 @@ private fun FriendRow(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(user.nickname, color = Primary, style = friendStyle(14, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(user.wishesCount?.let { "$it wishes" } ?: "Wishes unavailable",
-                color = Muted, style = friendStyle(11, FontWeight.Normal))
+            user.wishesCount?.let { count -> Text("$count wishes",
+                color = Muted, style = friendStyle(11, FontWeight.Normal)) }
             followMessage?.let { Text(it, color = Muted, style = friendStyle(10, FontWeight.Normal)) }
         }
         Box(

@@ -81,6 +81,16 @@ fun HomeFlow(
             ),
             onBack = onBack,
             onVote = { choice -> viewModel.onVote(wishId, choice) },
+            onWishAuthorClick = { authorId ->
+                val current = viewModel.uiState.value
+                if (current.allWishes.any { it.id == wishId && it.authorUserId == authorId && current.canRead(it) })
+                    onAuthorClick(authorId)
+            },
+            onCommentAuthorClick = { authorId ->
+                val current = viewModel.uiState.value
+                if (current.allWishes.any { it.id == wishId && current.canRead(it) } &&
+                    current.visibleCommentsByWishId[wishId].orEmpty().any { it.authorUserId == authorId }) onAuthorClick(authorId)
+            },
             onSubmitComment = { draft -> viewModel.onCommentSubmit(wishId, draft) },
             onEditComment = { commentId, content ->
                 viewModel.onCommentEdit(wishId, commentId, content)

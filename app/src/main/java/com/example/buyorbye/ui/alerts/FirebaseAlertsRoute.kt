@@ -1,5 +1,11 @@
 package com.example.buyorbye.ui.alerts
 
+import com.example.buyorbye.ui.components.ReadStateFrame
+import com.example.buyorbye.ui.components.RecoveryButton
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -76,35 +82,33 @@ internal fun FirebaseAlertsRoute(
         }
     }
 
+    FirebaseAlertsContent(if (active()) inbox else InboxState.Error, phases, format,
+        onRetry = { attempt++ },
+        onMarkRead = { id -> current(id)?.let { model.actions.submit(it.receipt) } },
+        onOpenWish = { id -> current(id)?.let { row -> row.accessibleWishId?.let { wishId ->
+            model.actions.submit(row.receipt)
+            onWish(wishId)
+        } } })
+}
+
+/** Presentation only: the route retains all current-session and write guards. */
+@Composable
+internal fun FirebaseAlertsContent(inbox: InboxState, phases: Map<String, ReadPhase>, format: DateTimeFormatter,
+    onRetry: () -> Unit, onMarkRead: (String) -> Unit, onOpenWish: (String) -> Unit) {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        TextButton(onClick = onBack) { Text("Back to feed") }
-        when (val page = if (active()) inbox else InboxState.Error) {
-            InboxState.Loading -> Text("Loading alerts…", Modifier.padding(16.dp))
-            InboxState.Error -> {
-                Text("Could not load alerts.", Modifier.padding(16.dp))
-                TextButton(onClick = { attempt++ }) { Text("Retry") }
-            }
+        when (val page = inbox) {
+            InboxState.Loading -> ReadStateFrame("Alerts", "Loading alerts…", loading = true)
+            InboxState.Error -> ReadStateFrame("Alerts", "Could not load alerts.", onRetry = onRetry)
             is InboxState.Content -> {
                 if (page.alerts.isEmpty()) {
-                    Text("No alerts yet", Modifier.padding(16.dp))
+                    ReadStateFrame("Alerts", "No alerts yet", modifier = Modifier.testTag("alerts_empty_region"))
                 } else {
                     val items = remember(page, format) { page.alerts.map { it.toItem(format) } }
-                    val byId = remember(page) { page.alerts.associateBy { it.receipt.id } }
                     AlertsScreenContent(items, Modifier, emptyList(), showBottomNavigation = false,
-                        onMarkRead = { id -> current(id)?.let { model.actions.submit(it.receipt) } },
+                        onMarkRead = onMarkRead,
                         rowActions = { id ->
-                            if (byId[id]?.accessibleWishId != null) {
-                                TextButton(onClick = {
-                                    current(id)?.let { row ->
-                                        row.accessibleWishId?.let { wishId ->
-                                            model.actions.submit(row.receipt)
-                                            onWish(wishId)
-                                        }
-                                    }
-                                }) { Text("View wish") }
-                            }
                             when (phases[id]) {
-                                ReadPhase.Saving, ReadPhase.AwaitingSnapshot -> Text("Confirming read status…")
+                                ReadPhase.Saving, ReadPhase.AwaitingSnapshot -> Unit
                                 ReadPhase.Unknown -> Text("Read status is uncertain. Check the inbox again.")
                                 ReadPhase.Failed -> Text("Could not mark as read. Tap the alert to retry.")
                                 null -> Unit

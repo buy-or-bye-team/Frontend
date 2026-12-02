@@ -1,6 +1,11 @@
 package com.example.buyorbye.ui.detail
 
+import com.example.buyorbye.ui.components.EmptyMessageStyle
+import com.example.buyorbye.ui.components.RecoveryButton
+import com.example.buyorbye.ui.components.visibleFeedback
+
 import com.example.buyorbye.ui.home.MockViewerId
+import com.example.buyorbye.ui.navigation.commentAuthorUid
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -8,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -42,7 +49,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -54,6 +60,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +82,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -99,6 +108,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
@@ -169,6 +179,8 @@ fun WishDetailRoute(
     likeCount: Int = 0,
     onLikeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onWishAuthorClick: ((String) -> Unit)?,
+    onCommentAuthorClick: ((String) -> Unit)? = null,
 ) {
     var commentDraft by rememberSaveable(uiState.wish.id) { mutableStateOf("") }
     var draftBeforeEditing by rememberSaveable(uiState.wish.id) { mutableStateOf("") }
@@ -261,6 +273,8 @@ fun WishDetailRoute(
         onLikeClick = onLikeClick,
         listState = listState,
         modifier = modifier,
+        onWishAuthorClick = onWishAuthorClick,
+        onCommentAuthorClick = onCommentAuthorClick,
     )
 }
 
@@ -284,6 +298,8 @@ fun WishDetailScreen(
     onLikeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
+    onWishAuthorClick: ((String) -> Unit)?,
+    onCommentAuthorClick: ((String) -> Unit)? = null,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -347,6 +363,8 @@ fun WishDetailScreen(
                 },
                 listState = listState,
                 modifier = Modifier.padding(innerPadding),
+                onWishAuthorClick = onWishAuthorClick,
+                onCommentAuthorClick = onCommentAuthorClick,
             )
         }
     }
@@ -407,7 +425,8 @@ fun FirebaseWishDetailContent(
     deleteMessage: String? = null,
     voteState: FirebaseVoteWishState = FirebaseVoteWishState(),
     voteEnabled: Boolean = false,
-    onVote: (VoteChoice, String) -> Unit = { _, _ -> },
+    isOwner: Boolean = false,
+    onVote: (VoteChoice) -> Unit = {},
     onVoteReadConfirmed: () -> Unit = {},
     commentState: FirebaseCommentUiState = FirebaseCommentUiState(),
     commentEnabled: Boolean = false,
@@ -422,11 +441,13 @@ fun FirebaseWishDetailContent(
     likeEnabled: Boolean = false,
     likeMessage: String? = null,
     onLike: () -> Unit = {},
+    onWishAuthorClick: ((String) -> Unit)?,
+    onCommentAuthorClick: ((String) -> Unit)? = null,
 ) {
     val wish = item.wish
     val snackbarHostState = remember { SnackbarHostState() }
     val inputFocusRequester = remember { FocusRequester() }
-    var lastShownDelete by remember(wish.id) { mutableStateOf(0) }
+    var lastShownDelete by rememberSaveable(wish.id) { mutableStateOf(0) }
     val deletedMessage = stringResource(R.string.comment_deleted_message)
     val undoAction = stringResource(R.string.undo_action)
     LaunchedEffect(item.acceptsNewParticipation, commentState.deleteSequence, commentState.undoSnapshot?.commentId) {
@@ -438,13 +459,7 @@ fun FirebaseWishDetailContent(
             else onCommentUndoExpired()
         }
     }
-    var voteCommentDraft by rememberSaveable(wish.id) { mutableStateOf("") }
-    var lastCompletedVote by remember(wish.id) { mutableStateOf(voteState.completedSequence) }
     LaunchedEffect(voteState.completedSequence, wish.localVote) {
-        if (voteState.completedSequence > lastCompletedVote) {
-            voteCommentDraft = ""
-            lastCompletedVote = voteState.completedSequence
-        }
         if (voteState.phase == FirebaseVotePhase.Success) onVoteReadConfirmed()
     }
     val listState = rememberLazyListState()
@@ -452,20 +467,7 @@ fun FirebaseWishDetailContent(
         .windowInsetsPadding(WindowInsets.safeDrawing.only(
             WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween) {
-            Box(Modifier.weight(1f)) { WishDetailAppBar(onBack) }
-            if (onDeleteWish != null) {
-                Button(onClick = onDeleteWish, enabled = deleteEnabled,
-                    modifier = Modifier.testTag("firebase_wish_delete")) { Text("Delete") }
-            }
-            Button(onClick = onLogout, enabled = logoutEnabled) { Text("Log out") }
-        }
-        Text("Like this Wish, comment below, or add one with your vote.",
-            color = DetailSecondaryText, fontSize = 12.sp,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-        if (deleteMessage != null) Text(deleteMessage, color = DetailSecondaryText,
-            fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        WishDetailAppBar(onBack)
         likeMessage?.let { Text(it, color = DetailSecondaryText,
             fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()
@@ -476,75 +478,45 @@ fun FirebaseWishDetailContent(
                     onLikeClick = onLike, readOnly = true, readMetadata = item.metadata,
                     allowLikeInReadOnly = true, likeEnabled = likeEnabled)
             }
-            item(key = "owner") { OwnerAndCategoryRow(wish, item.metadata.authorProfileUrl) }
+            item(key = "owner") { OwnerAndCategoryRow(wish, onWishAuthorClick, item.metadata.authorProfileUrl) }
             item(key = "wish_info") { WishInformation(wish, readOnly = true) }
             if (wish.cardVariant == com.example.buyorbye.data.feed.WishCardVariant.AccentContrast)
                 item(key = "urgent") { Text("Urgent", color = DeadlineText) }
             if (wish.description.isNotBlank()) item(key = "description") {
-                Text(wish.description, color = DetailSecondaryText)
+                Text(wish.description, color = DetailSecondaryText,
+                    style = TextStyle(fontFamily = Inter, fontSize = 14.sp, lineHeight = 20.sp))
             }
             item(key = "deadline") { DeadlineBanner(wish.endsAt, Instant.now()) }
             item(key = "vote_results") { VoteResultSection(wish) }
             item(key = "vote_actions") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = voteCommentDraft,
-                        onValueChange = { voteCommentDraft = it },
-                        label = { Text("Optional comment with your vote") },
-                        supportingText = { Text("Tap Buy or Bye to submit both in one transaction.") },
-                        enabled = voteEnabled,
-                        maxLines = 4,
-                        modifier = Modifier.fillMaxWidth().testTag("firebase_vote_comment"),
-                    )
                     VoteActionButtons(selectedVote = wish.localVote,
-                        onVote = { onVote(it, voteCommentDraft) }, enabled = voteEnabled)
+                        onVote = onVote, enabled = voteEnabled, isOwner = isOwner)
                     if (voteState.phase == FirebaseVotePhase.Submitting)
-                        Text("Submitting vote...", color = DetailSecondaryText)
-                    voteState.message?.let { Text(it, color = DetailSecondaryText,
+                        androidx.compose.material3.LinearProgressIndicator(color = DetailText, modifier = Modifier.fillMaxWidth())
+                    voteState.visibleFeedback()?.takeUnless { voteState.phase == FirebaseVotePhase.Submitting }?.let { Text(it, color = DetailSecondaryText,
                         modifier = Modifier.testTag("firebase_vote_status")) }
                 }
             }
-            if (item.metadata.status != null || summary != DetailSummary.Hidden) item(key = "metadata") {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    item.metadata.status?.let { Text("Status: ${it.name}", color = DetailSecondaryText) }
-                    if (item.metadata.status == com.example.buyorbye.data.feed.read.WishReadStatus.Bought ||
-                        item.metadata.status == com.example.buyorbye.data.feed.read.WishReadStatus.NotBought) {
-                        item.metadata.satisfactionRating?.takeIf { it > 0f }?.let { Text("Rating: $it / 5") }
-                        item.metadata.purchaseReview?.let { Text(it) }
-                    }
-                    if (summary != DetailSummary.Hidden) {
-                        Text(stringResource(R.string.detail_comment_summary), color = DetailText,
-                            style = detailSectionTitleStyle())
-                        when (summary) {
-                            DetailSummary.Loading -> Text("Summarizing comments…", color = DetailSecondaryText)
-                            DetailSummary.Empty -> Text(com.example.buyorbye.data.feed.EMPTY_COMMENT_SUMMARY)
-                            is DetailSummary.Success -> Text(summary.text, color = DetailSecondaryText)
-                            is DetailSummary.Error -> {
-                                Text(summary.reason.userMessage, color = DetailSecondaryText)
-                                Button(onClick = onRequestSummary) { Text("Retry summary") }
-                            }
-                            DetailSummary.Available -> Button(onClick = onRequestSummary) { Text("Summarize comments") }
-                            DetailSummary.Hidden -> Unit
-                        }
-                    }
-                }
+            if (summary != DetailSummary.Hidden) item(key = "metadata") {
+                CommentSummarySection(summary, onRequestSummary)
             }
             item(key = "comments_title") {
                 Text(stringResource(R.string.detail_comments_title, wish.commentCount),
                     color = DetailText, style = detailSectionTitleStyle())
             }
-            commentState.message?.let { message -> item(key = "comment_status") {
+            commentState.visibleFeedback()?.let { message -> item(key = "comment_status") {
                 Text(message, color = DetailSecondaryText,
                     modifier = Modifier.testTag("firebase_comment_status"))
             } }
             when (comments) {
                 CommentReadState.Loading -> item(key = "comments_loading") {
-                    Text("Checking comments on the server...", color = DetailSecondaryText)
+                    Text("Loading comments…", color = DetailSecondaryText, style = EmptyMessageStyle)
                 }
                 is CommentReadState.Error -> item(key = "comments_error") {
                     Column {
-                        Text("Comments unavailable.", color = DetailSecondaryText)
-                        Button(onClick = onRetryComments) { Text("Retry comments") }
+                        Text("Comments unavailable.", color = DetailSecondaryText, style = EmptyMessageStyle)
+                        RecoveryButton("Retry comments", onRetryComments)
                     }
                 }
                 is CommentReadState.Content -> {
@@ -553,7 +525,11 @@ fun FirebaseWishDetailContent(
                     }
                     if (comments.items.isEmpty() && comments.rejectedDocumentCount == 0)
                         item(key = "comments_empty") {
-                        Text("No comments yet.", color = DetailSecondaryText)
+                        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("detail_comments_empty_region"),
+                            contentAlignment = Alignment.Center) {
+                            Text("No comments yet.", color = DetailSecondaryText, style = EmptyMessageStyle,
+                                modifier = Modifier.testTag("detail_comments_empty_text"))
+                        }
                     }
                     items(comments.items, key = { it.comment.id }) { readComment ->
                         Column {
@@ -561,12 +537,10 @@ fun FirebaseWishDetailContent(
                                 onEdit = { onCommentStartEdit(readComment.comment) },
                                 onDelete = { onCommentDelete(readComment.comment) },
                                 readOnly = !commentEnabled,
-                                authorProfileUrl = readComment.authorProfileUrl)
-                            val postedAt = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.US)
-                                .withZone(ZoneId.systemDefault())
-                                .format(Instant.ofEpochMilli(readComment.createdAtMillis))
-                            Text("${readComment.voteChoice?.name ?: "No vote"} · $postedAt",
-                                color = OwnerText, fontSize = 11.sp)
+                                authorProfileUrl = readComment.authorProfileUrl,
+                                authorUserId = readComment.authorUserId,
+                                onAuthorClick = onCommentAuthorClick)
+
                         }
                     }
                 }
@@ -604,6 +578,8 @@ private fun WishDetailBody(
     onDeleteComment: (WishComment) -> Unit,
     listState: LazyListState,
     modifier: Modifier = Modifier,
+    onWishAuthorClick: ((String) -> Unit)?,
+    onCommentAuthorClick: ((String) -> Unit)? = null,
 ) {
     val wish = uiState.wish
     LazyColumn(
@@ -615,7 +591,7 @@ private fun WishDetailBody(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "product") { ProductImage(wish, isLiked, likeCount, onLikeClick) }
-        item(key = "owner") { OwnerAndCategoryRow(wish = wish) }
+        item(key = "owner") { OwnerAndCategoryRow(wish = wish, onWishAuthorClick = onWishAuthorClick) }
         item(key = "wish_info") { WishInformation(wish = wish) }
         item(key = "deadline") {
             DeadlineBanner(
@@ -627,6 +603,7 @@ private fun WishDetailBody(
         item(key = "vote_actions") {
             VoteActionButtons(
                 selectedVote = wish.localVote,
+                isOwner = wish.authorUserId == MockViewerId,
                 enabled = wish.openForVoting(uiState.referenceTime) && !wish.authorUserId.isNullOrBlank() && wish.authorUserId != MockViewerId,
                 onVote = onVote,
             )
@@ -649,6 +626,7 @@ private fun WishDetailBody(
                 readOnly = wish.purchaseStatus != com.example.buyorbye.data.feed.PurchaseStatus.Voting,
                 onEdit = { onEditComment(comment) },
                 onDelete = { onDeleteComment(comment) },
+                onAuthorClick = onCommentAuthorClick,
             )
         }
     }
@@ -658,68 +636,76 @@ private fun WishDetailBody(
 private fun ProductImage(wish: Wish, isLiked: Boolean, likeCount: Int, onLikeClick: () -> Unit,
                          readOnly: Boolean = false, readMetadata: WishReadMetadata? = null,
                          allowLikeInReadOnly: Boolean = false, likeEnabled: Boolean = false) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(130.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(ProductBackground)
-            .testTag("detail_product_image"),
-        contentAlignment = Alignment.Center,
-    ) {
-        val photos = wish.photoUriStrings.takeIf { wish.isAccessible }.orEmpty()
-        key(wish.id, photos) {
-            if (photos.size > 1) {
-                val pager = rememberPagerState(pageCount = { photos.size })
-                HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().testTag("detail_image_pager")) { page ->
-                    com.example.buyorbye.ui.my.WishImage(photos[page], Modifier.fillMaxSize())
-                }
-                Row(
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
-                        .testTag("detail_image_page")
-                        .semantics { contentDescription = "Image ${pager.currentPage + 1} of ${photos.size}" },
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    photos.indices.forEach { index ->
-                        Box(Modifier.size(6.dp).background(
-                            if (index == pager.currentPage) Color(0xFFFF008C) else Color(0xFF9CA3AF),
-                            CircleShape).testTag("detail_image_dot_$index")
-                            .semantics { selected = index == pager.currentPage })
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val imageHeight = (maxWidth * 0.75f).coerceIn(180.dp, 320.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(imageHeight)
+                .clip(RoundedCornerShape(12.dp))
+                .background(ProductBackground)
+                .testTag("detail_product_image"),
+            contentAlignment = Alignment.Center,
+        ) {
+            val photos = wish.photoUriStrings.takeIf { wish.isAccessible }.orEmpty()
+            key(wish.id, photos) {
+                if (photos.size > 1) {
+                    val pager = rememberPagerState(pageCount = { photos.size })
+                    HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().testTag("detail_image_pager")) { page ->
+                        com.example.buyorbye.ui.my.WishImage(photos[page], Modifier.fillMaxSize(), ContentScale.Fit)
                     }
+                    Row(
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
+                            .testTag("detail_image_page")
+                            .semantics { contentDescription = "Image ${pager.currentPage + 1} of ${photos.size}" },
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        photos.indices.forEach { index ->
+                            Box(Modifier.size(6.dp).background(
+                                if (index == pager.currentPage) Color(0xFFFF008C) else Color(0xFF9CA3AF),
+                                CircleShape).testTag("detail_image_dot_$index")
+                                .semantics { selected = index == pager.currentPage })
+                        }
+                    }
+                } else {
+                    com.example.buyorbye.ui.my.WishImage(photos.firstOrNull(), Modifier.fillMaxSize(), ContentScale.Fit)
                 }
-            } else {
-                com.example.buyorbye.ui.my.WishImage(photos.firstOrNull(), Modifier.fillMaxSize())
             }
-        }
-        if (readOnly && allowLikeInReadOnly && readMetadata?.isLiked != null &&
-            readMetadata.likeCount != null) {
-            WishLikeButton(wish.title, readMetadata.isLiked, readMetadata.likeCount,
-                onLikeClick, "detail_like_${wish.id}",
+            if (readOnly && allowLikeInReadOnly && readMetadata?.isLiked != null &&
+                readMetadata.likeCount != null) {
+                WishLikeButton(wish.title, readMetadata.isLiked, readMetadata.likeCount,
+                    onLikeClick, "detail_like_${wish.id}",
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                    enabled = likeEnabled)
+            } else if (readOnly) {
+                Text(
+                    readMetadata?.likeCount?.let { count ->
+                        if (readMetadata.isLiked == true) "Liked · $count" else "Likes · $count"
+                    } ?: "Likes unavailable",
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                        .background(Color.White.copy(alpha = 0.94f), RoundedCornerShape(8.dp))
+                        .padding(8.dp),
+                    color = DetailSecondaryText,
+                )
+            } else WishLikeButton(
+                wishTitle = wish.title,
+                liked = isLiked,
+                count = likeCount,
+                onClick = onLikeClick,
+                tag = "detail_like_${wish.id}",
                 modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
-                enabled = likeEnabled)
-        } else if (readOnly) {
-            Text(
-                readMetadata?.likeCount?.let { count ->
-                    if (readMetadata.isLiked == true) "Liked · $count" else "Likes · $count"
-                } ?: "Likes unavailable",
-                modifier = Modifier.align(Alignment.BottomEnd)
-                    .background(Color.White.copy(alpha = 0.94f), RoundedCornerShape(8.dp))
-                    .padding(8.dp),
-                color = DetailSecondaryText,
             )
-        } else WishLikeButton(
-            wishTitle = wish.title,
-            liked = isLiked,
-            count = likeCount,
-            onClick = onLikeClick,
-            tag = "detail_like_${wish.id}",
-            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
-        )
+        }
     }
 }
-
 @Composable
-private fun OwnerAndCategoryRow(wish: Wish, authorProfileUrl: String? = null) {
+private fun OwnerAndCategoryRow(wish: Wish, onWishAuthorClick: ((String) -> Unit)?, authorProfileUrl: String? = null) {
+    val authorUid = commentAuthorUid(wish.authorUserId)
+    val authorLink = onWishAuthorClick?.takeIf { authorUid != null }
+    fun authorModifier(tag: String) = Modifier.testTag(tag).then(
+        if (authorLink != null) Modifier.clickable(role = Role.Button) { authorLink(requireNotNull(authorUid)) }
+        else Modifier)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -728,14 +714,14 @@ private fun OwnerAndCategoryRow(wish: Wish, authorProfileUrl: String? = null) {
     ) {
         var avatarFailed by remember(authorProfileUrl) { mutableStateOf(false) }
         if (authorProfileUrl != null && !avatarFailed) {
-            AsyncImage(model = authorProfileUrl, contentDescription = null,
-                modifier = Modifier.size(24.dp).clip(CircleShape),
+            AsyncImage(model = authorProfileUrl, contentDescription = if (authorLink != null) "View @${wish.authorNickname}'s profile" else null,
+                modifier = authorModifier("detail_wish_author_avatar").size(24.dp).clip(CircleShape),
                 contentScale = ContentScale.Crop, onError = { avatarFailed = true })
         } else {
             Image(
                 painter = painterResource(R.drawable.ic_signup_default_avatar),
-                contentDescription = null,
-                modifier = Modifier.size(24.dp).clip(CircleShape),
+                contentDescription = if (authorLink != null) "View @${wish.authorNickname}'s profile" else null,
+                modifier = authorModifier("detail_wish_author_avatar").size(24.dp).clip(CircleShape),
             )
         }
         Spacer(Modifier.size(8.dp))
@@ -752,7 +738,7 @@ private fun OwnerAndCategoryRow(wish: Wish, authorProfileUrl: String? = null) {
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
             ),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).then(authorModifier("detail_wish_author_name")),
         )
         Text(
             text = wish.category.detailLabel(),
@@ -969,9 +955,10 @@ private fun VoteActionButtons(
     selectedVote: VoteChoice?,
     onVote: (VoteChoice) -> Unit,
     enabled: Boolean = true,
+    isOwner: Boolean = false,
 ) {
-    val buyPresentation = voteButtonPresentation(VoteChoice.Buy, selectedVote)
-    val byePresentation = voteButtonPresentation(VoteChoice.Bye, selectedVote)
+    val buyPresentation = detailVotePresentation(VoteChoice.Buy, selectedVote)
+    val byePresentation = detailVotePresentation(VoteChoice.Bye, selectedVote)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -983,6 +970,7 @@ private fun VoteActionButtons(
             selected = buyPresentation.selected,
             onClick = { onVote(VoteChoice.Buy) },
             enabled = enabled,
+            isOwner = isOwner,
             modifier = Modifier
                 .weight(1f)
                 .testTag("detail_vote_buy"),
@@ -994,6 +982,7 @@ private fun VoteActionButtons(
             selected = byePresentation.selected,
             onClick = { onVote(VoteChoice.Bye) },
             enabled = enabled,
+            isOwner = isOwner,
             modifier = Modifier
                 .weight(1f)
                 .testTag("detail_vote_bye"),
@@ -1009,8 +998,13 @@ private fun DetailVoteButton(
     selected: Boolean,
     onClick: () -> Unit,
     enabled: Boolean = true,
+    isOwner: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val buttonColors = ButtonDefaults.buttonColors(
+        containerColor = containerColor,
+        contentColor = contentColor,
+    )
     Button(
         onClick = onClick,
         enabled = enabled,
@@ -1018,10 +1012,9 @@ private fun DetailVoteButton(
             .height(47.dp)
             .semantics { this.selected = selected },
         shape = RoundedCornerShape(12.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = containerColor,
-            contentColor = contentColor,
-        ),
+        colors = if (isOwner) buttonColors.copy(
+            disabledContainerColor = com.example.buyorbye.ui.theme.BalanceCardBackground,
+        ) else buttonColors,
         contentPadding = PaddingValues(horizontal = 8.dp),
         elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
     ) {
@@ -1038,44 +1031,61 @@ private fun DetailVoteButton(
 }
 
 @Composable
-private fun CommentSummaryPlaceholder() {
+private fun SummaryFrame(content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = stringResource(R.string.detail_comment_summary),
-            color = DetailText,
-            style = detailSectionTitleStyle(),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 87.dp)
-                .background(SummaryBackground, RoundedCornerShape(10.dp))
-                .border(1.dp, DetailBorder, RoundedCornerShape(10.dp))
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-                .testTag("detail_comment_summary"),
-        ) {
-            Text(
-                text = stringResource(R.string.detail_comment_summary_placeholder),
-                color = PlaceholderText,
-                style = TextStyle(
-                    fontFamily = Inter,
-                    fontWeight = FontWeight.Normal,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                ),
-            )
+        Text(stringResource(R.string.detail_comment_summary), color = DetailText, style = detailSectionTitleStyle())
+        Box(Modifier.fillMaxWidth().heightIn(min = 87.dp)
+            .background(SummaryBackground, RoundedCornerShape(10.dp))
+            .border(1.dp, DetailBorder, RoundedCornerShape(10.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp).testTag("detail_comment_summary")) { content() }
+    }
+}
+
+@Composable
+internal fun CommentSummarySection(summary: DetailSummary, onRequest: () -> Unit) {
+    SummaryFrame {
+        when (summary) {
+            DetailSummary.Empty -> Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .testTag("detail_summary_empty_region"), contentAlignment = Alignment.Center) {
+                Text(com.example.buyorbye.data.feed.EMPTY_COMMENT_SUMMARY, style = EmptyMessageStyle,
+                    color = DetailSecondaryText, modifier = Modifier.testTag("detail_summary_empty_text"))
+            }
+            is DetailSummary.Success -> Text(summary.text, color = DetailSecondaryText,
+                style = TextStyle(fontFamily = Inter, fontSize = 13.sp, lineHeight = 18.sp))
+            DetailSummary.Loading -> Text("Summarizing comments…", color = DetailSecondaryText, style = EmptyMessageStyle)
+            is DetailSummary.Error -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(summary.reason.userMessage, color = DetailSecondaryText, style = EmptyMessageStyle)
+                RecoveryButton("Retry summary", onRequest)
+            }
+            DetailSummary.Available -> RecoveryButton("Summarize comments", onRequest)
+            DetailSummary.Hidden -> Unit
         }
     }
 }
 
 @Composable
-private fun CommentItem(
+private fun CommentSummaryPlaceholder() {
+    SummaryFrame {
+        Text(stringResource(R.string.detail_comment_summary_placeholder), color = PlaceholderText,
+            style = TextStyle(fontFamily = Inter, fontSize = 13.sp, lineHeight = 18.sp))
+    }
+}
+
+@Composable
+internal fun CommentItem(
     comment: WishComment,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     readOnly: Boolean = false,
     authorProfileUrl: String? = null,
+    authorUserId: String? = comment.authorUserId,
+    onAuthorClick: ((String) -> Unit)? = null,
 ) {
+    val target = commentAuthorUid(authorUserId)
+    val authorLink = onAuthorClick?.takeIf { target != null }
+    val avatarModifier = Modifier.size(32.dp).testTag("comment_author_avatar_${comment.id}")
+        .then(if (authorLink != null) Modifier.clickable(role = Role.Button) { authorLink(requireNotNull(target)) }
+            .semantics { contentDescription = "View @${comment.authorNickname}'s profile" } else Modifier)
     var menuExpanded by rememberSaveable(comment.id) { mutableStateOf(false) }
     var menuRequested by rememberSaveable(comment.id) { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -1090,29 +1100,41 @@ private fun CommentItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .testTag("detail_comment_${comment.id}"),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.Start,
         verticalAlignment = Alignment.Top,
     ) {
-        var avatarFailed by remember(authorProfileUrl) { mutableStateOf(false) }
-        if (authorProfileUrl != null && !avatarFailed) {
-            AsyncImage(model = authorProfileUrl, contentDescription = null,
-                modifier = Modifier.size(32.dp).clip(CircleShape),
-                contentScale = ContentScale.Crop, onError = { avatarFailed = true })
-        } else {
-            Image(
-                painter = painterResource(R.drawable.ic_signup_default_avatar),
-                contentDescription = null,
-                modifier = Modifier.size(32.dp).clip(CircleShape),
-            )
+        // Keep the image layout compact; clickable expands its touch target to 48dp.
+        // The row's minimum height keeps neighboring expanded targets independent.
+        Box(avatarModifier) {
+                var avatarFailed by remember(authorProfileUrl) { mutableStateOf(false) }
+                if (authorProfileUrl != null && !avatarFailed) {
+                    AsyncImage(model = authorProfileUrl, contentDescription = null,
+                        modifier = Modifier.size(32.dp).clip(CircleShape),
+                        contentScale = ContentScale.Crop, onError = { avatarFailed = true })
+                } else {
+                    Image(painter = painterResource(R.drawable.ic_signup_default_avatar), contentDescription = null,
+                        modifier = Modifier.size(32.dp).clip(CircleShape))
+                }
         }
+        Spacer(Modifier.width(10.dp))
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            val configuration = LocalViewConfiguration.current
+            // Keep the separate name link within its visual line; a 48dp vertical expansion would hit body text.
+            val authorTouch = remember(configuration) {
+                object : ViewConfiguration by configuration { override val minimumTouchTargetSize = DpSize(48.dp, 16.dp) }
+            }
+            CompositionLocalProvider(LocalViewConfiguration provides authorTouch) {
             Text(
                 text = "@${comment.authorNickname}",
                 color = DetailText,
+                modifier = Modifier.widthIn(min = 48.dp)
+                    .testTag("comment_author_name_${comment.id}")
+                    .then(if (authorLink != null) Modifier.clickable(role = Role.Button) { authorLink(requireNotNull(target)) } else Modifier),
                 style = TextStyle(
                     fontFamily = Inter,
                     fontWeight = FontWeight.Medium,
@@ -1120,9 +1142,11 @@ private fun CommentItem(
                     lineHeight = 16.sp,
                 ),
             )
+            }
             Text(
                 text = comment.content,
                 color = DetailSecondaryText,
+                modifier = Modifier.testTag("comment_body_${comment.id}"),
                 style = TextStyle(
                     fontFamily = Inter,
                     fontWeight = FontWeight.Normal,
@@ -1132,6 +1156,7 @@ private fun CommentItem(
             )
         }
         if (comment.isOwnedByCurrentUser && !readOnly) {
+            Spacer(Modifier.width(2.dp))
             Box {
                 IconButton(
                     onClick = {

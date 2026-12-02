@@ -60,7 +60,7 @@ class WishDetailScreenTest {
         composeRule.setContent {
             WishDetailScreen(WishDetailUiState(wish, emptyList(), clock.instant()),
                 commentDraft = "", onCommentDraftChange = {}, onSubmitComment = { false },
-                onBack = {}, onVote = {})
+                onBack = {}, onVote = {}, onWishAuthorClick = null)
         }
         composeRule.onNodeWithTag("detail_image_page").assert(androidx.compose.ui.test.hasContentDescription("Image 1 of 2"))
         composeRule.onNodeWithTag("detail_image_dot_0").assertIsSelected()
@@ -105,7 +105,7 @@ class WishDetailScreenTest {
                     onSubmitComment = { false },
                     onBack = {},
                     onVote = {},
-                )
+                 onWishAuthorClick = null)
             }
         }
 
@@ -187,7 +187,7 @@ class WishDetailScreenTest {
                         submittedComments++
                         comment.content.isNotBlank()
                     },
-                )
+                 onWishAuthorClick = null)
             }
         }
 
@@ -233,8 +233,13 @@ class WishDetailScreenTest {
 
         composeRule.onNodeWithTag("detail_comment_input").performTextInput("IME comment")
         composeRule.onNodeWithTag("detail_comment_input").performImeAction()
-        composeRule.onNodeWithText("Comments (14)").performScrollTo().assertIsDisplayed()
-        composeRule.runOnIdle { assertEquals(2, submittedComments) }
+        composeRule.onNodeWithText("Comments (4)").performScrollTo().assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals(2, submittedComments)
+            assertEquals(4, state.visibleComments.size)
+            assertEquals(4, state.wish.commentCount)
+            assertEquals("IME comment", state.visibleComments.last().content)
+        }
     }
 
     @Test
@@ -290,7 +295,7 @@ class WishDetailScreenTest {
                         )
                         true
                     },
-                )
+                 onWishAuthorClick = null)
             }
         }
 
@@ -382,7 +387,7 @@ class WishDetailScreenTest {
                     onBack = {},
                     onVote = {},
                     onSubmitComment = { false },
-                )
+                 onWishAuthorClick = null)
             }
         }
 

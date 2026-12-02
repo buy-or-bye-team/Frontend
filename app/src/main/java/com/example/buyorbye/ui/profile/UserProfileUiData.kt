@@ -25,4 +25,5 @@ data class UserProfileUiData(
     val followingCount: Int,
     val wishes: List<UserProfileWishUiData>,
     val reviews: List<UserProfileReviewUiData>,
+    val profileImageUrl: String? = null,
 )

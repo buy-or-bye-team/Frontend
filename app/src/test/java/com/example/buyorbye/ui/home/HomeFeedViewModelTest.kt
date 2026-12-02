@@ -49,7 +49,7 @@ class HomeFeedViewModelTest {
         assertFalse(model.onCommentUndoDelete(snapshot))
         model.onVote(MockFeedRepository.AIRPODS_ID, VoteChoice.Bye)
         verify()
-        assertEquals(170, model.uiState.value.pointBalance)
+        assertEquals(180, model.uiState.value.pointBalance)
     }
 
     @Test

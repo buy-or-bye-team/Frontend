@@ -73,7 +73,10 @@ class FirebaseWishWriteRepository(
                 if (documents.authenticatedUserId != request.userId)
                     return finish(operationKey, request, beforeUpload,
                         WishWriteResult.AuthenticationFailure("Authentication changed.", beforeUpload.objects))
-                val path = objectPath(request.userId)
+                val path = images.prepareObjectPath(request.userId, objectPath(request.userId), uri).getOrElse {
+                    return finish(operationKey, request, beforeUpload,
+                        WishWriteResult.ImageFailure(it.message ?: "Please choose an image file.", beforeUpload.objects))
+                }
                 current = beforeUpload.copy(stage = WishWriteStage.Uploading,
                     objects = beforeUpload.objects + TrackedWishImage(path, TrackedObjectState.Planned))
                 save(current)

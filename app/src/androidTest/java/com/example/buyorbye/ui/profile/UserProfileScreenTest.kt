@@ -48,7 +48,7 @@ class UserProfileScreenTest {
 
         composeRule.onNodeWithText("Profile").assertIsDisplayed()
         composeRule.onNodeWithText("@mina").assertIsDisplayed()
-        composeRule.onNodeWithText("Gadget lover. I always ask before I buy.").assertIsDisplayed()
+        composeRule.onNodeWithText("Gadget lover. I always ask before I buy.").assertDoesNotExist()
         listOf("18", "124", "87", "Followers", "Following").forEach { text ->
             composeRule.onNodeWithText(text).assertIsDisplayed()
         }

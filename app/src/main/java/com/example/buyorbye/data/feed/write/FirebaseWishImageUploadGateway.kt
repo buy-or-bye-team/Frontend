@@ -9,13 +9,18 @@ import java.io.InputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
-/** Matches the Backend path and JPEG metadata; the picker must supply an accessible JPEG URI. */
+/** Preserves original image MIME/extension and the existing bounded input/ownership diagnostics. */
 class FirebaseWishImageUploadGateway(
     private val resolver: ContentResolver,
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
     private val storage: FirebaseStorage = FirebaseStorage.getInstance(),
     private val diagnostics: WishWriteDiagnostics = WishWriteDiagnostics(),
 ) : WishImageUploadGateway {
+    override fun prepareObjectPath(userId: String, objectPath: String, uriString: String): Result<String> = runCatching {
+        require(auth.currentUser?.uid == userId && WishImageObjectPolicy.isOwnedPath(userId, objectPath))
+        wishImageObjectPathFor(resolver, userId, objectPath, Uri.parse(uriString))
+    }
+
     override suspend fun upload(userId: String, objectPath: String, uriString: String): WishImageUploadResult {
         val authUser = auth.currentUser
         val uidMatches = authUser?.uid == userId
@@ -29,15 +34,17 @@ class FirebaseWishImageUploadGateway(
         } catch (error: Exception) {
             diagnostics.record(WishDiagnosticEvent.UriChecked, WishDiagnosticFields(
                 accepted = false, error = error))
-            return WishImageUploadResult.InputRejected("Select an accessible JPEG image.")
+            return WishImageUploadResult.InputRejected("Please choose an image file.")
         }
         diagnostics.record(WishDiagnosticEvent.UriChecked, WishDiagnosticFields(
             uriScheme = uri.scheme ?: "", accepted = uri.scheme == ContentResolver.SCHEME_CONTENT))
-        val jpegContent = try {
+        var imageType: String? = null
+        val imageContent = try {
             if (uri.scheme != ContentResolver.SCHEME_CONTENT) false
             else {
-                val mime = resolver.getType(uri)
-                val matches = JpegInputPolicy.acceptsMimeType(mime)
+                val mime = com.example.buyorbye.data.storage.imageMimeTypeOf(resolver, uri)
+                imageType = mime
+                val matches = mime != null && objectPath.endsWith("." + com.example.buyorbye.data.storage.imageFileExtensionFor(mime))
                 diagnostics.record(WishDiagnosticEvent.MimeChecked, WishDiagnosticFields(
                     mimeType = mime ?: "", accepted = matches))
                 matches
@@ -51,8 +58,8 @@ class FirebaseWishImageUploadGateway(
                 accepted = false, error = error))
             false
         }
-        if (!jpegContent) {
-            return WishImageUploadResult.InputRejected("Select a JPEG image.")
+        if (!imageContent) {
+            return WishImageUploadResult.InputRejected("Please choose an image file.")
         }
         diagnostics.record(WishDiagnosticEvent.StreamStarted)
         val validImage = try {
@@ -61,7 +68,7 @@ class FirebaseWishImageUploadGateway(
                 diagnostics.record(WishDiagnosticEvent.StreamUnavailable)
                 false
             } else stream.use {
-                val inspection = JpegInputPolicy.inspect(it)
+                val inspection = if (imageType == "image/jpeg") JpegInputPolicy.inspect(it) else inspectOriginalImage(it)
                 diagnostics.record(WishDiagnosticEvent.JpegChecked, WishDiagnosticFields(
                     bytesRead = inspection.bytesRead, accepted = inspection.accepted,
                     jpegCheck = inspection.check,
@@ -77,7 +84,7 @@ class FirebaseWishImageUploadGateway(
             diagnostics.record(WishDiagnosticEvent.StreamFailed, WishDiagnosticFields(error = error))
             false
         }
-        if (!validImage) return WishImageUploadResult.InputRejected("JPEG is unreadable or exceeds the 5 MiB limit.")
+        if (!validImage) return WishImageUploadResult.InputRejected("Image is unreadable or exceeds the 5 MiB limit.")
         if (auth.currentUser?.uid != userId) {
             diagnostics.record(WishDiagnosticEvent.AuthPathChecked, WishDiagnosticFields(
                 authPresent = auth.currentUser != null, uidMatches = false, pathMatches = pathMatches))
@@ -99,10 +106,10 @@ class FirebaseWishImageUploadGateway(
             bucket = runCatching { ref.bucket }.getOrNull() ?: "",
             authPresent = runCatching { auth.currentUser != null }.getOrNull(),
             uidMatches = runCatching { auth.currentUser?.uid == userId }.getOrNull(),
-            pathMatches = pathMatches, contentType = "image/jpeg"))
+            pathMatches = pathMatches, contentType = requireNotNull(imageType)))
         try {
             diagnostics.record(WishDiagnosticEvent.UploadStarted)
-            ref.putFile(uri, StorageMetadata.Builder().setContentType("image/jpeg").build()).await()
+            ref.putFile(uri, StorageMetadata.Builder().setContentType(requireNotNull(imageType)).build()).await()
             diagnostics.record(WishDiagnosticEvent.UploadSucceeded)
         } catch (cancelled: CancellationException) {
             diagnostics.record(WishDiagnosticEvent.UploadCancelled, WishDiagnosticFields(
@@ -127,6 +134,19 @@ class FirebaseWishImageUploadGateway(
                 outcome = WishDiagnosticOutcome.DownloadFailure))
             WishImageUploadResult.DownloadUrlFailed("Image uploaded, but its download URL is unavailable.")
         }
+    }
+
+    private fun inspectOriginalImage(stream: InputStream): JpegInputPolicy.Inspection {
+        var size = 0
+        val buffer = ByteArray(8192)
+        while (true) {
+            val count = stream.read(buffer)
+            if (count < 0) break
+            size += count
+            if (size >= JpegInputPolicy.MAX_BYTES_EXCLUSIVE)
+                return JpegInputPolicy.Inspection(WishJpegCheck.TooLarge, JpegInputPolicy.MAX_BYTES_EXCLUSIVE)
+        }
+        return JpegInputPolicy.Inspection(if (size > 0) WishJpegCheck.Accepted else WishJpegCheck.TooShort, size)
     }
 
 }

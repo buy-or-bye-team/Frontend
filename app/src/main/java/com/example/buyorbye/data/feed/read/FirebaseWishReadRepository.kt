@@ -20,10 +20,11 @@ class FirebaseWishReadRepository(private val gateway: WishReadGateway) : WishFee
         val wishes = gateway.observeWishes().tag(WishReadSource.Wishes)
         val votes = gateway.observeUserVotes(userId).tag(WishReadSource.Votes)
         val hidden = gateway.observeHiddenWishIds(userId).tag(WishReadSource.Hidden)
+        val reported = gateway.observeReportedUserIds(userId).tag(WishReadSource.Reported)
         val following = gateway.observeFollowingIds(userId).tag(WishReadSource.Following)
-        return combine(wishes, votes, hidden, following) { w, v, h, f ->
+        return combine(wishes, votes, hidden, following, reported) { w, v, h, f, r ->
             if (gateway.authenticatedUserId != userId) return@combine WishFeedReadState.Error(WishReadSource.Authentication)
-            if (w.fromCache || v.fromCache || h.fromCache || f.fromCache ||
+            if (w.fromCache || v.fromCache || h.fromCache || f.fromCache || r.fromCache || r.hasPendingWrites ||
                 h.hasPendingWrites || f.hasPendingWrites ||
                 (w.hasPendingWrites && w.value.none { it.hasPendingWrites }) ||
                 (v.hasPendingWrites && v.value.none { it.hasPendingWrites })) {
@@ -47,7 +48,7 @@ class FirebaseWishReadRepository(private val gateway: WishReadGateway) : WishFee
                 if (mapped == null) {
                     rejected++
                     null
-                } else if (mapped.wish.id !in h.value && WishReadAccessPolicy.canRead(
+                } else if (mapped.wish.id !in h.value && !com.example.buyorbye.data.social.isByReportedAuthor(mapped.wish.authorUserId, userId, r.value) && WishReadAccessPolicy.canRead(
                         mapped.wish.scope,
                         mapped.wish.authorUserId,
                         userId,

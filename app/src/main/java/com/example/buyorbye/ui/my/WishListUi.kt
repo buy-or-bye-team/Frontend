@@ -53,7 +53,7 @@ internal fun WishThumbnail(wish: Wish, size: Dp, faded: Boolean = false) {
 }
 
 @Composable
-internal fun WishImage(uri: String?, modifier: Modifier = Modifier) {
+internal fun WishImage(uri: String?, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop) {
     var failed by androidx.compose.runtime.remember(uri) { androidx.compose.runtime.mutableStateOf(false) }
     Box(modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFFE5E7EB)),
         contentAlignment = Alignment.Center) {
@@ -62,7 +62,7 @@ internal fun WishImage(uri: String?, modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         } else {
             AsyncImage(model = uri, contentDescription = "Product image",
-                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                contentScale = contentScale, modifier = Modifier.fillMaxSize(),
                 onError = { failed = true })
         }
     }

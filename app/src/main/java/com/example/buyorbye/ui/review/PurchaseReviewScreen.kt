@@ -90,7 +90,9 @@ fun PurchaseReviewScreen(
     val focusManager = LocalFocusManager.current
 
     val requestBack = {
-        if (!submitted && (choice != initialChoice || rating != (initial?.rating ?: 0f) || review != initial?.text.orEmpty())) {
+        if (!enabled) {
+            // Keep the current server save attached; no discard dialog while saving.
+        } else if (!submitted && (choice != initialChoice || rating != (initial?.rating ?: 0f) || review != initial?.text.orEmpty())) {
             showDiscardDialog = true
         } else {
             onBack()

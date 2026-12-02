@@ -1,5 +1,9 @@
 package com.example.buyorbye.ui.home
 
+import com.example.buyorbye.ui.components.ReportConfirmation
+import com.example.buyorbye.ui.components.USER_REPORT_REASON
+import com.example.buyorbye.ui.components.visibleFeedback
+
 import com.example.buyorbye.data.feed.read.WishFeedReadState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +19,14 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.consumeWindowInsets
+import com.example.buyorbye.ui.navigation.MainNavigationShell
+import com.example.buyorbye.ui.navigation.MainTab
+import com.example.buyorbye.ui.navigation.FirebaseRootNavigation
+import com.example.buyorbye.ui.components.ConfirmationDialog
+import com.example.buyorbye.ui.profile.FirebaseUserProfileViewModel
+import com.example.buyorbye.ui.profile.FirebaseUserProfileRoute
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
@@ -75,13 +87,48 @@ fun FirebaseHomeRoute(
     onRefreshProfile: suspend (String) -> Result<UserDto>,
     onLogout: () -> Unit,
 ) {
+    key(profile.uid) {
+        FirebaseHomeSessionRoute(
+            profile, viewModel, detailViewModel, voteViewModel, commentViewModel, likeViewModel,
+            followViewModel, friendsViewModel, writeRepository, deleteRepository,
+            isSessionActive, onRefreshProfile, onLogout,
+        )
+    }
+}
+
+@Composable
+private fun FirebaseHomeSessionRoute(
+    profile: UserDto,
+    viewModel: FirebaseHomeViewModel,
+    detailViewModel: FirebaseDetailViewModel,
+    voteViewModel: FirebaseVoteViewModel,
+    commentViewModel: FirebaseCommentViewModel,
+    likeViewModel: FirebaseLikeViewModel,
+    followViewModel: FirebaseFollowViewModel,
+    friendsViewModel: FirebaseFriendsViewModel,
+    writeRepository: WishWriteRepository,
+    deleteRepository: WishDeleteRepository,
+    isSessionActive: (String) -> Boolean,
+    onRefreshProfile: suspend (String) -> Result<UserDto>,
+    onLogout: () -> Unit,
+) {
     val observed by viewModel.uiState.collectAsStateWithLifecycle()
-    var showingFriends by rememberSaveable(profile.uid) { mutableStateOf(false) }
-    var showingMy by rememberSaveable(profile.uid) { mutableStateOf(false) }
-    var showingAlerts by rememberSaveable(profile.uid) { mutableStateOf(false) }
+    var myCanLeave by remember(profile.uid) { mutableStateOf<() -> Boolean>({ true }) }
+    var selectedTab by rememberSaveable(profile.uid) { mutableStateOf(MainTab.Home) }
+    var peopleReturnTab by rememberSaveable(profile.uid) { mutableStateOf(MainTab.Home) }
+    val navigation = FirebaseRootNavigation(selectedTab, peopleReturnTab)
+    val rootScreenState = rememberSaveableStateHolder()
+    var showLogoutDialog by rememberSaveable(profile.uid) { mutableStateOf(false) }
+    fun navigate(next: FirebaseRootNavigation) {
+        selectedTab = next.selectedTab
+        peopleReturnTab = next.peopleReturnTab
+    }
     var personalSection by rememberSaveable(profile.uid) { mutableStateOf<PersonalSection?>(null) }
     var requestedFriendsTab by rememberSaveable(profile.uid) { mutableStateOf<FriendsTab?>(null) }
     val myScreenState = rememberSaveableStateHolder()
+    val peopleScreenState = rememberSaveableStateHolder()
+    val profileScreenState = rememberSaveableStateHolder()
+    var selectedProfileId by rememberSaveable(profile.uid) { mutableStateOf<String?>(null) }
     val unhide: UnhideViewModel = viewModel(key = "unhide-${profile.uid}", factory = UnhideViewModel.factory(profile.uid))
     DisposableEffect(unhide, profile.uid) {
         onDispose {
@@ -95,8 +142,14 @@ fun FirebaseHomeRoute(
     DisposableEffect(alerts, profile.uid) {
         onDispose { if (!alerts.active(profile.uid) || !isSessionActive(profile.uid)) alerts.actions.endSession() }
     }
-    LaunchedEffect(profile.uid, showingFriends, showingMy, showingAlerts) {
-        if (showingFriends || showingMy || showingAlerts) viewModel.pause() else viewModel.resume(profile.uid)
+    LaunchedEffect(profile.uid, selectedTab) {
+        if (navigation.pauseHome) viewModel.pause() else viewModel.resume(profile.uid)
+    }
+    LaunchedEffect(profile.uid, selectedTab, selectedProfileId) {
+        if (selectedTab != MainTab.Friends || selectedProfileId != null) friendsViewModel.clear()
+    }
+    DisposableEffect(friendsViewModel, profile.uid) {
+        onDispose { friendsViewModel.clear() }
     }
     LaunchedEffect(profile.uid) { voteViewModel.bind(profile.uid) }
     LaunchedEffect(profile.uid) { likeViewModel.bind(profile.uid) }
@@ -129,22 +182,18 @@ fun FirebaseHomeRoute(
         if (!reportVisible) reportId = null
     }
     if (reportTarget != null && reportVisible) {
-        var reason by rememberSaveable(profile.uid, reportTarget) { mutableStateOf("") }
-        androidx.compose.material3.AlertDialog(onDismissRequest = { reportId = null },
-            title = { Text("Report this wish?") },
-            text = { androidx.compose.material3.OutlinedTextField(reason, { reason = it }, label = { Text("Reason") }) },
-            dismissButton = { Button(onClick = { reportId = null }) { Text("Cancel") } },
-            confirmButton = { Button(enabled = reason.isNotBlank(), onClick = {
-                reportId = null
-                if (isSessionActive(profile.uid) && viewModel.uiState.value.visibleItems.any { it.wish.id == reportTarget }) {
-                    scope.launch {
-                        val result = viewModel.reports.reportTarget(profile.uid, "WISH", reportTarget, reportTarget, reason)
-                        if (isSessionActive(profile.uid)) snackbar.showSnackbar(
-                            result.fold({ "Report submitted." }, { it.message ?: "Report failed." }))
-                    }
+        ReportConfirmation(onCancel = { reportId = null }, onConfirm = {
+            reportId = null
+            if (isSessionActive(profile.uid) && viewModel.uiState.value.visibleItems.any { it.wish.id == reportTarget }) {
+                scope.launch {
+                    val result = viewModel.reports.reportTarget(profile.uid, "WISH", reportTarget, reportTarget, USER_REPORT_REASON)
+                    if (isSessionActive(profile.uid)) snackbar.showSnackbar(
+                        result.fold({ "Report submitted." }, { it.message ?: "Report failed." }))
                 }
-            }) { Text("Report") } })
+            }
+        })
     }
+
     val newWishViewModel: FirebaseNewWishViewModel = viewModel(
         key = "firebase-new-wish-${profile.uid}",
         factory = FirebaseNewWishViewModel.factory(profile.uid, writeRepository),
@@ -158,180 +207,192 @@ fun FirebaseHomeRoute(
     }
     LaunchedEffect(selectedWishId) { if (selectedWishId == null) detailViewModel.clear() }
     val onBackFromDetail = { detailViewModel.clear(); selectedWishId = null }
-    if (creatingWish) {
-        FirebaseNewWishRoute(profile.uid, newWishViewModel,
-            onBack = { creatingWish = false },
-            onWishCreated = { wishId ->
-                if (creatingWish && selectedWishId == null) {
-                    creatingWish = false
-                    selectedWishId = wishId
-                    scope.launch {
-                        val refreshed = onRefreshProfile(profile.uid)
-                        if (refreshed.isFailure) {
-                            snackbar.showSnackbar("Wish posted. Could not refresh points; try again later.")
+    var menuId by remember(profile.uid) { mutableStateOf<String?>(null) }
+    val showBottomBar = !creatingWish && selectedWishId == null && selectedProfileId == null && reviewId == null && personalSection == null
+    BackHandler(enabled = showBottomBar && selectedTab != MainTab.Home) { if (myCanLeave()) navigate(navigation.back()) }
+    val destination: @Composable () -> Unit = destination@{
+        if (creatingWish) {
+            FirebaseNewWishRoute(profile.uid, newWishViewModel,
+                onBack = { creatingWish = false },
+                onWishCreated = { wishId ->
+                    if (creatingWish && selectedWishId == null) {
+                        creatingWish = false
+                        selectedWishId = wishId
+                        scope.launch {
+                            val refreshed = onRefreshProfile(profile.uid)
+                            if (refreshed.isFailure) {
+                                snackbar.showSnackbar("Wish posted. Could not refresh points; try again later.")
+                            }
                         }
                     }
+                })
+            return@destination
+        }
+        if (selectedTab == MainTab.Friends && selectedProfileId == null && selectedWishId == null) {
+            peopleScreenState.SaveableStateProvider(profile.uid) {
+            FirebaseFriendsRoute(profile.uid, friendsViewModel, followViewModel,
+                isSessionActive = isSessionActive,
+                requestedTab = requestedFriendsTab,
+                onTabHandled = { requestedFriendsTab = null },
+                onBack = { navigate(navigation.back()); requestedFriendsTab = null },
+                onUserClick = { if (isSessionActive(profile.uid)) selectedProfileId = it })
+            }
+            return@destination
+        }
+        if (selectedWishId != null || selectedProfileId != null) {
+            val flowKey = selectedWishId?.let { "wish:$it" } ?: "profile:$selectedProfileId"
+            key(profile.uid, flowKey) {
+                com.example.buyorbye.ui.navigation.FirebaseAuthorNavigation(
+                    profile, selectedWishId, selectedProfileId, voteViewModel, commentViewModel,
+                    likeViewModel, followViewModel, deleteRepository, profileScreenState, isSessionActive,
+                    onExit = { detailViewModel.clear(); selectedWishId = null; selectedProfileId = null },
+                    onLogout = { newWishViewModel.invalidate(); detailViewModel.clear(); onLogout() },
+                    onDeleted = { scope.launch { snackbar.showSnackbar("Wish deleted. Related records and images may remain.") } },
+                )
+            }
+            return@destination
+        }
+        if (selectedTab == MainTab.Alerts) {
+            FirebaseAlertsRoute(profile.uid, alerts, isSessionActive,
+                onWish = { if (isSessionActive(profile.uid)) selectedWishId = it },
+                onBack = { navigate(navigation.back()) })
+            return@destination
+        }
+        if (selectedTab == MainTab.My) {
+            val review = reviewId
+            if (review != null) {
+                key(profile.uid, review) {
+                    FirebasePurchaseReviewRoute(profile.uid, review, isSessionActive) { reviewId = null }
                 }
-            })
-        return
-    }
-    if (showingFriends) {
-        FirebaseFriendsRoute(profile.uid, friendsViewModel, followViewModel,
-            isSessionActive = isSessionActive,
-            backLabel = if (showingMy) "Back to My" else "Back to feed",
-            requestedTab = requestedFriendsTab,
-            onTabHandled = { requestedFriendsTab = null },
-            onBack = { friendsViewModel.clear(); showingFriends = false; requestedFriendsTab = null },
-            onLogout = { friendsViewModel.clear(); showingFriends = false; onLogout() })
-        return
-    }
-    if (selectedWishId != null) {
-        val wishId = requireNotNull(selectedWishId)
+                return@destination
+            }
+            val section = personalSection
+            if (section != null) {
+                FirebasePersonalDataRoute(profile.uid, section, commentViewModel, unhide.holder, unhide.hides, isSessionActive,
+                    onWish = { if (isSessionActive(profile.uid)) selectedWishId = it },
+                    onBack = { personalSection = null })
+                return@destination
+            }
+            FirebaseMyPageRoute(profile.uid, myScreenState,
+                onBack = { if (myCanLeave()) navigate(navigation.back()) },
+                onReview = { if (isSessionActive(profile.uid) && myCanLeave()) reviewId = it },
+                onWish = { if (isSessionActive(profile.uid) && myCanLeave()) selectedWishId = it },
+                onFriends = { tab -> if (myCanLeave()) { requestedFriendsTab = tab; navigate(navigation.peopleFromMy()) } },
+                onSection = { if (myCanLeave()) personalSection = it },
+                onLogout = { if (myCanLeave()) showLogoutDialog = true },
+                deleteRepository = deleteRepository, sessionActive = isSessionActive,
+                onCanLeaveChanged = { myCanLeave = it })
+            return@destination
+        }
+        val hideState by unhide.hides.state.collectAsStateWithLifecycle()
+        val hidden = (state.feed as? WishFeedReadState.Content)?.hiddenWishIds
+        LaunchedEffect(profile.uid, hidden) { hidden?.let(unhide.hides::acknowledge) }
+        val homeState = state.homeFeed()
         Box(Modifier.fillMaxSize()) {
-            key(wishId) {
-                FirebaseDetailRoute(profile.uid, wishId, detailViewModel,
-                    voteViewModel = voteViewModel,
-                    commentViewModel = commentViewModel,
-                    likeViewModel = likeViewModel,
-                    voterNickname = profile.nickname,
-                    voterProfileUrl = profile.profileImageUrl,
-                    onBack = onBackFromDetail,
-                    deleteRepository = deleteRepository,
-                    isSessionActive = isSessionActive,
-                    onDeleted = {
-                        onBackFromDetail()
-                        scope.launch { snackbar.showSnackbar("Wish deleted. Related records and images may remain.") }
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                HomeFeedScreen(
+                    uiState = homeState,
+                    onNewWishClick = {
+                        if (!creatingWish && selectedWishId == null && writeRepository.authenticatedUserId == profile.uid) {
+                            newWishViewModel.prepareForOpen()
+                            creatingWish = true
+                        }
                     },
-                    onLogout = {
-                        newWishViewModel.invalidate()
-                        detailViewModel.clear(); selectedWishId = null; onLogout()
-                    })
+                    onWishClick = { selectedWishId = it },
+                    allowAuthorProfile = true,
+                    onAuthorClick = { author ->
+                        if (isSessionActive(profile.uid) && com.example.buyorbye.ui.navigation.commentAuthorUid(author) != null &&
+                            viewModel.uiState.value.visibleItems.any { it.wish.authorUserId == author }) selectedProfileId = author
+                    },
+                    openMenuWishId = menuId,
+                    onMenuClick = { menuId = it },
+                    onMenuDismiss = { menuId = null },
+                    canHide = hideState::canSubmit,
+                    hideMessagesByWishId = hideState.phases.filterValues { it == com.example.buyorbye.ui.my.HidePhase.Failed || it == com.example.buyorbye.ui.my.HidePhase.Unknown }.mapValues { it.value.message },
+                    onReportClick = { id -> reportId = id; menuId = null },
+                    onHideClick = { id ->
+                        menuId = null
+                        if (isSessionActive(profile.uid) && viewModel.uiState.value.uid == profile.uid &&
+                            viewModel.uiState.value.visibleItems.any { it.wish.id == id }) unhide.hides.submit(id)
+                    },
+                    onTabSelected = viewModel::onTabSelected,
+                    onCategorySelected = viewModel::onCategorySelected,
+                    onSortClick = { sortVisible = true },
+                    onVote = { wishId, choice ->
+                        val latest = viewModel.uiState.value
+                        latest.allItems.firstOrNull { it.wish.id == wishId && it.acceptsNewParticipation }?.let { item ->
+                            if (latest.uid == profile.uid && isSessionActive(profile.uid)) voteViewModel.submit(profile.uid,
+                                item.wish, choice, nickname = profile.nickname)
+                        }
+                    },
+                    onLikeClick = { wishId ->
+                        state.allItems.firstOrNull { it.wish.id == wishId }?.let { item ->
+                            if (isSessionActive(profile.uid)) likeViewModel.toggle(profile.uid, item)
+                        }
+                    },
+                    serverFollowingIds = state.followingIds,
+                    serverUserId = profile.uid,
+                    onServerFollowClick = { targetId ->
+                        if (isSessionActive(profile.uid)) followViewModel.toggle(profile.uid,
+                            targetId, state.followingIds?.let { targetId in it })
+                    },
+                    followEnabledByWishId = state.allItems.associate { item -> item.wish.id to
+                        (isSessionActive(profile.uid) && followViewModel.canToggle(profile.uid,
+                            item.wish.authorUserId.orEmpty(),
+                            state.followingIds?.let { item.wish.authorUserId in it })) },
+                    followMessagesByWishId = state.allItems.associate { item -> item.wish.id to
+                        (if (followState.userId == profile.uid)
+                            followState.forTarget(item.wish.authorUserId.orEmpty()).visibleFeedback() else null) },
+                    modifier = Modifier.weight(1f),
+                    readOnly = true,
+                    allowVoteInReadOnly = true,
+                    voteEnabledByWishId = state.allItems.associate { it.wish.id to
+                        (it.acceptsNewParticipation && isSessionActive(profile.uid) && voteViewModel.canVote(profile.uid, it.wish)) },
+                    voteMessagesByWishId = voteState.wishes.mapValues { it.value.visibleFeedback() },
+                    allowLikeInReadOnly = true,
+                    likeEnabledByWishId = state.allItems.associate { it.wish.id to
+                        (isSessionActive(profile.uid) && likeViewModel.canToggle(profile.uid, it)) },
+                    likeMessagesByWishId = if (likeState.userId == profile.uid)
+                        likeState.wishes.mapValues { it.value.visibleFeedback() } else emptyMap(),
+                    readMetadataByWishId = state.allItems.associate { it.wish.id to it.metadata },
+                    readDisplay = state.display,
+                    rejectedDocumentCount = state.rejectedDocumentCount,
+                    onRetry = viewModel::retry,
+                    applySafeDrawing = false,
+                    allowReadOnlyDetail = true,
+                    listState = homeListState,
+                )
             }
             SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter))
         }
-        return
     }
-    if (showingAlerts) {
-        FirebaseAlertsRoute(profile.uid, alerts, isSessionActive,
-            onWish = { if (isSessionActive(profile.uid)) selectedWishId = it },
-            onBack = { showingAlerts = false })
-        return
-    }
-    if (showingMy) {
-        val review = reviewId
-        if (review != null) {
-            key(profile.uid, review) {
-                FirebasePurchaseReviewRoute(profile.uid, review, isSessionActive) { reviewId = null }
+    MainNavigationShell(
+        selectedTab = selectedTab,
+        showBottomBar = showBottomBar,
+        onSelect = { tab ->
+            if (isSessionActive(profile.uid) && myCanLeave() && tab != selectedTab) {
+                requestedFriendsTab = null
+                sortVisible = false
+                menuId = null
+                reportId = null
+                navigate(navigation.select(tab))
             }
-            return
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            rootScreenState.SaveableStateProvider(selectedTab) { destination() }
         }
-        val section = personalSection
-        if (section != null) {
-            FirebasePersonalDataRoute(profile.uid, section, commentViewModel, unhide.holder, unhide.hides, isSessionActive,
-                onWish = { if (isSessionActive(profile.uid)) selectedWishId = it },
-                onBack = { personalSection = null })
-            return
-        }
-        FirebaseMyPageRoute(profile.uid, myScreenState,
-            onBack = { showingMy = false },
-            onReview = { if (isSessionActive(profile.uid)) reviewId = it },
-            onWish = { if (isSessionActive(profile.uid)) selectedWishId = it },
-            onFriends = { tab -> requestedFriendsTab = tab; showingFriends = true },
-            onSection = { personalSection = it },
-            onLogout = onLogout)
-        return
     }
-    val hideState by unhide.hides.state.collectAsStateWithLifecycle()
-    val hidden = (state.feed as? WishFeedReadState.Content)?.hiddenWishIds
-    LaunchedEffect(profile.uid, hidden) { hidden?.let(unhide.hides::acknowledge) }
-    var menuId by remember(profile.uid) { mutableStateOf<String?>(null) }
-    val homeState = state.homeFeed()
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SignedInHomeTitle(profile.nickname, Modifier.weight(1f))
-                Button(onClick = { newWishViewModel.invalidate(); detailViewModel.clear(); onLogout() }) { Text("Log out") }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { showingFriends = true }) { Text("People") }
-                Button(onClick = { showingAlerts = true }) { Text("Alerts") }
-                Button(onClick = { showingMy = true }) { Text("My") }
-            }
-            HomeFeedScreen(
-                uiState = homeState,
-                onNewWishClick = {
-                    if (!creatingWish && selectedWishId == null && writeRepository.authenticatedUserId == profile.uid) {
-                        newWishViewModel.prepareForOpen()
-                        creatingWish = true
-                    }
-                },
-                onWishClick = { selectedWishId = it },
-                openMenuWishId = menuId,
-                onMenuClick = { menuId = it },
-                onMenuDismiss = { menuId = null },
-                canHide = hideState::canSubmit,
-                hideMessagesByWishId = hideState.phases.mapValues { it.value.message },
-                onReportClick = { id -> reportId = id; menuId = null },
-                onHideClick = { id ->
-                    menuId = null
-                    if (isSessionActive(profile.uid) && viewModel.uiState.value.uid == profile.uid &&
-                        viewModel.uiState.value.visibleItems.any { it.wish.id == id }) unhide.hides.submit(id)
-                },
-                onTabSelected = viewModel::onTabSelected,
-                onCategorySelected = viewModel::onCategorySelected,
-                onSortClick = { sortVisible = true },
-                onVote = { wishId, choice ->
-                    val latest = viewModel.uiState.value
-                    latest.allItems.firstOrNull { it.wish.id == wishId && it.acceptsNewParticipation }?.let { item ->
-                        if (latest.uid == profile.uid && isSessionActive(profile.uid)) voteViewModel.submit(profile.uid,
-                            item.wish, choice, nickname = profile.nickname,
-                            profileUrl = profile.profileImageUrl)
-                    }
-                },
-                onLikeClick = { wishId ->
-                    state.allItems.firstOrNull { it.wish.id == wishId }?.let { item ->
-                        if (isSessionActive(profile.uid)) likeViewModel.toggle(profile.uid, item)
-                    }
-                },
-                serverFollowingIds = state.followingIds,
-                serverUserId = profile.uid,
-                onServerFollowClick = { targetId ->
-                    if (isSessionActive(profile.uid)) followViewModel.toggle(profile.uid,
-                        targetId, state.followingIds?.let { targetId in it })
-                },
-                followEnabledByWishId = state.allItems.associate { item -> item.wish.id to
-                    (isSessionActive(profile.uid) && followViewModel.canToggle(profile.uid,
-                        item.wish.authorUserId.orEmpty(),
-                        state.followingIds?.let { item.wish.authorUserId in it })) },
-                followMessagesByWishId = state.allItems.associate { item -> item.wish.id to
-                    (if (followState.userId == profile.uid)
-                        followState.forTarget(item.wish.authorUserId.orEmpty()).message else null) },
-                modifier = Modifier.weight(1f),
-                readOnly = true,
-                allowVoteInReadOnly = true,
-                voteEnabledByWishId = state.allItems.associate { it.wish.id to
-                    (it.acceptsNewParticipation && isSessionActive(profile.uid) && voteViewModel.canVote(profile.uid, it.wish)) },
-                voteMessagesByWishId = voteState.wishes.mapValues { it.value.message },
-                allowLikeInReadOnly = true,
-                likeEnabledByWishId = state.allItems.associate { it.wish.id to
-                    (isSessionActive(profile.uid) && likeViewModel.canToggle(profile.uid, it)) },
-                likeMessagesByWishId = if (likeState.userId == profile.uid)
-                    likeState.wishes.mapValues { it.value.message } else emptyMap(),
-                readMetadataByWishId = state.allItems.associate { it.wish.id to it.metadata },
-                readDisplay = state.display,
-                rejectedDocumentCount = state.rejectedDocumentCount,
-                onRetry = viewModel::retry,
-                applySafeDrawing = false,
-                allowReadOnlyDetail = true,
-                listState = homeListState,
-            )
-        }
-        SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter))
+    if (showLogoutDialog) {
+        ConfirmationDialog(
+            title = "Log out?", message = "Are you sure you want to log out?",
+            cancelLabel = "Cancel", confirmLabel = "Log out",
+            onCancel = { showLogoutDialog = false },
+            onConfirm = { showLogoutDialog = false; newWishViewModel.invalidate(); detailViewModel.clear(); onLogout() },
+            dialogTag = "logout_dialog", cancelTag = "logout_cancel", confirmTag = "logout_confirm",
+        )
     }
+
     if (sortVisible) {
         SortBottomSheet(
             appliedSort = state.selectedSort,
@@ -339,11 +400,4 @@ fun FirebaseHomeRoute(
             onDismiss = { sortVisible = false },
         )
     }
-}
-
-
-@Composable
-internal fun SignedInHomeTitle(nickname: String, modifier: Modifier = Modifier) {
-    Text("Home · $nickname", modifier = modifier,
-        maxLines = 1, overflow = TextOverflow.Ellipsis)
 }

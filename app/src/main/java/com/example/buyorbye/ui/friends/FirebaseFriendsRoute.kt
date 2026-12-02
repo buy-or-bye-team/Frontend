@@ -1,5 +1,7 @@
 package com.example.buyorbye.ui.friends
 
+import com.example.buyorbye.ui.components.visibleFeedback
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,10 +30,9 @@ fun FirebaseFriendsRoute(
     followViewModel: FirebaseFollowViewModel,
     isSessionActive: (String) -> Boolean,
     onBack: () -> Unit,
-    onLogout: () -> Unit,
-    backLabel: String = "Back to feed",
     requestedTab: FriendsTab? = null,
     onTabHandled: () -> Unit = {},
+    onUserClick: (String) -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
     val observed by viewModel.state.collectAsStateWithLifecycle()
@@ -50,11 +51,6 @@ fun FirebaseFriendsRoute(
             wishesCount = null)
     }.orEmpty()
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween) {
-            Button(onClick = onBack) { Text(backLabel) }
-            Button(onClick = onLogout) { Text("Log out") }
-        }
         FriendsScreen(
             users = users,
             modifier = Modifier.weight(1f),
@@ -71,7 +67,7 @@ fun FirebaseFriendsRoute(
                 (content != null && isSessionActive(userId) &&
                     followViewModel.canToggle(userId, user.id, user.id in content.followingIds)) },
             followMessagesByUserId = if (followState.userId == userId)
-                followState.targets.mapValues { it.value.message } else emptyMap(),
+                followState.targets.mapValues { it.value.visibleFeedback() } else emptyMap(),
             statusMessage = when (read) {
                 FriendsReadState.Loading -> "Checking relationships on the server..."
                 FriendsReadState.Error -> "Could not load people. Check your connection and try again."
@@ -79,7 +75,10 @@ fun FirebaseFriendsRoute(
                     "Some related users could not be displayed." else null
             },
             onRetry = if (read == FriendsReadState.Error) viewModel::retry else null,
-            allowUserClick = false, // Firebase profile data is outside this scoped screen.
+            allowUserClick = true,
+            onUserClick = { id ->
+                if (isSessionActive(userId) && content?.profiles?.any { it.uid == id } == true) onUserClick(id)
+            },
             applySafeDrawing = false,
         )
     }

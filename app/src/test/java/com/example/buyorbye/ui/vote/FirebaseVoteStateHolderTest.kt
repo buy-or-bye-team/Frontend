@@ -43,19 +43,19 @@ class FirebaseVoteStateHolderTest {
         assertTrue(holder.canVote("voter", wish()))
     }
 
-    @Test fun duplicateAndUnknownLeaveCommentProtected() = runBlocking {
+    @Test fun duplicateAndUnknownCannotDispatchAnotherVote() = runBlocking {
         val repository = FakeRepository()
         val completion = CompletableDeferred<VoteWriteResult>()
         repository.next = { completion.await() }
         val holder = holder(repository) { Result.success(Unit) }
         holder.bind("voter")
-        holder.submit("voter", wish(), VoteChoice.Bye, "hello")
-        holder.submit("voter", wish(), VoteChoice.Bye, "hello")
+        holder.submit("voter", wish(), VoteChoice.Bye)
+        holder.submit("voter", wish(), VoteChoice.Bye)
         assertEquals(1, repository.calls.size)
         completion.complete(VoteWriteResult.OutcomeUnknown)
         yield()
         assertEquals(FirebaseVotePhase.OutcomeUnknown, holder.state.value.forWish("wish").phase)
-        holder.submit("voter", wish(), VoteChoice.Bye, "hello")
+        holder.submit("voter", wish(), VoteChoice.Bye)
         assertEquals(1, repository.calls.size)
     }
 
@@ -68,8 +68,8 @@ class FirebaseVoteStateHolderTest {
         yield()
         assertEquals(FirebaseVotePhase.ConfirmedFailure, holder.state.value.forWish("wish").phase)
         assertTrue(holder.canVote("voter", wish()))
-        repository.next = { VoteWriteResult.Success(20, true) }
-        holder.submit("voter", wish(), VoteChoice.Bye, "comment")
+        repository.next = { VoteWriteResult.Success(10) }
+        holder.submit("voter", wish(), VoteChoice.Bye)
         yield()
         assertEquals(FirebaseVotePhase.Success, holder.state.value.forWish("wish").phase)
         assertTrue(holder.state.value.forWish("wish").message!!.contains("could not be refreshed"))
@@ -102,7 +102,7 @@ class FirebaseVoteStateHolderTest {
     private class FakeRepository : VoteWriteRepository {
         override val authenticatedUserId = "voter"
         val calls = mutableListOf<VoteWriteRequest>()
-        var next: suspend () -> VoteWriteResult = { VoteWriteResult.Success(10, false) }
+        var next: suspend () -> VoteWriteResult = { VoteWriteResult.Success(10) }
         override suspend fun submit(request: VoteWriteRequest): VoteWriteResult {
             calls += request
             return next()

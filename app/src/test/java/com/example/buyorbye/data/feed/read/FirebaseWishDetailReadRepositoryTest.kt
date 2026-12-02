@@ -144,6 +144,7 @@ class FirebaseWishDetailReadRepositoryTest {
     }
 
     private class Wishes : WishReadGateway {
+        override fun observeReportedUserIds(userId: String) = kotlinx.coroutines.flow.flowOf(com.example.buyorbye.data.feed.read.ReadSnapshot(emptySet<String>(), false))
         override val authenticatedUserId get() = "viewer"
         var failWish = false
         val wish = MutableStateFlow(ReadSnapshot<WishReadDocument?>(null, true))

@@ -1,5 +1,10 @@
 package com.example.buyorbye.ui.my
 
+import com.example.buyorbye.ui.components.ReadStateFrame
+import com.example.buyorbye.ui.components.RecoveryButton
+
+import com.example.buyorbye.ui.components.visibleFeedback
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -79,9 +84,9 @@ internal fun FirebasePersonalDataRoute(
                 val operations = actions.operations
                 val message = when {
                     UnhideResult.Unknown in operations.values -> "Unhide result is uncertain. Check server state before trying again."
-                    UnhideResult.Saving in operations.values -> "Removing from hidden wishes…"
+                    UnhideResult.Saving in operations.values -> null
                     UnhideResult.Failed in operations.values -> "Could not unhide the wish."
-                    UnhideResult.Removed in operations.values -> "Unhide confirmed. Checking your hidden list."
+                    UnhideResult.Removed in operations.values -> null
                     else -> null
                 }
                 HiddenWishesContent(entries, onBack,
@@ -125,7 +130,7 @@ private fun CommentsRoute(
     BackHandler(onBack = back)
     ReadContent(state, PersonalSection.Comments, back, { attempt++ }) { page ->
         Column {
-            if (ackFailed) Button(onClick = { attempt++ }) { Text("Retry comment verification") }
+            if (ackFailed) RecoveryButton("Retry comment verification", { attempt++ })
             val rows = page.rows.map { row ->
                 OwnedCommentUiData(row.item.comment.id, row.wish, row.item.comment.content)
             }
@@ -138,16 +143,17 @@ private fun CommentsRoute(
                     if (actual != null && row.wish.id in writable && isSessionActive(uid) && model.canLeave()) {
                         target = row.wish.id
                         model.bind(uid, row.wish.id)
-                        model.delete(uid, row.wish.id, actual.item.comment)
+                        model.delete(uid, row.wish.id, actual.item.comment, actual.wish)
                     }
                 },
                 deleteEnabled = { row -> row.wish.id in writable && mutation?.phase != FirebaseCommentPhase.Submitting &&
                     (row.wish.id != targetId || mutation?.phase != FirebaseCommentPhase.OutcomeUnknown) &&
                     (expected == null || targetId !in allowed) },
-                serverMessage = mutation?.message?.takeIf { expected != null || mutation.phase != FirebaseCommentPhase.Success },
+                serverMessage = mutation?.visibleFeedback(),
                 undoSequence = if (canUndo) mutation?.deleteSequence else null,
                 serverUndo = { if (targetId != null && targetId in writable && isSessionActive(uid)) model.restore(uid, targetId) },
-                expireUndo = model::dismissUndo)
+                expireUndo = model::dismissUndo,
+                restrictionSequence = mutation?.restrictionSequence)
         }
     }
 }
@@ -175,11 +181,10 @@ private fun <T> ReadContent(state: PersonalDataState<T>, section: PersonalSectio
     if (state is PersonalDataState.Content) {
         content(state.value)
     } else {
-        Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
-            MySubscreenTopBar(section.title, onBack)
-            Text(if (state == PersonalDataState.Loading) "Checking server data…" else "Could not verify your data.")
-            Button(onClick = retry) { Text("Retry") }
-        }
+        ReadStateFrame(section.title,
+            if (state == PersonalDataState.Loading) "Loading…" else "Could not load your data. Please try again.",
+            loading = state == PersonalDataState.Loading, onBack = onBack,
+            onRetry = if (state == PersonalDataState.Error) retry else null)
     }
 }
 

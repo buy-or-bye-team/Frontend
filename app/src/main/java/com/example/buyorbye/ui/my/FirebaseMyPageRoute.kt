@@ -1,5 +1,12 @@
 package com.example.buyorbye.ui.my
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.buyorbye.data.feed.write.WishDeleteRepository
+
+import com.example.buyorbye.ui.components.ReadStateFrame
+
+import com.example.buyorbye.data.feed.votePercentages
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -43,8 +50,12 @@ internal fun FirebaseMyPageRoute(
     onFriends: (FriendsTab) -> Unit,
     onSection: (PersonalSection) -> Unit,
     onLogout: () -> Unit,
+    deleteRepository: WishDeleteRepository,
+    sessionActive: (String) -> Boolean,
+    onCanLeaveChanged: (() -> Boolean) -> Unit,
 ) {
     val repository = remember { PersonalWishReadRepository() }
+    var managedWish by rememberSaveable(uid) { mutableStateOf<String?>(null) }
     val owner = LocalLifecycleOwner.current
     var attempt by remember(uid) { mutableIntStateOf(0) }
     var state by remember(uid, attempt, owner) { mutableStateOf<PersonalReadState>(PersonalReadState.Loading) }
@@ -61,21 +72,16 @@ internal fun FirebaseMyPageRoute(
 
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        Button(onClick = onBack) { Text("Back to feed") }
         when (val current = state) {
             PersonalReadState.Loading -> {
-                Text("Checking your profile and wishes…")
-                var waiting by remember(uid, attempt) { mutableStateOf(false) }
-                LaunchedEffect(uid, attempt) {
-                    delay(15_000)
-                    waiting = true
-                }
-                if (waiting) Button(onClick = { attempt++ }) { Text("Retry") }
+                var timedOut by remember(uid, attempt) { mutableStateOf(false) }
+                LaunchedEffect(uid, attempt) { delay(15_000); timedOut = true }
+                ReadStateFrame("My", if (timedOut) "Could not load your profile in time. Please try again." else "Loading…",
+                    loading = !timedOut, onBack = onBack,
+                    onRetry = if (timedOut) ({ attempt++ }) else null)
             }
-            PersonalReadState.Error -> {
-                Text("Could not verify your profile or wishes.")
-                Button(onClick = { attempt++ }) { Text("Retry") }
-            }
+            PersonalReadState.Error -> ReadStateFrame("My", "Could not load your profile. Please try again.",
+                onBack = onBack, onRetry = { attempt++ })
             is PersonalReadState.Content -> {
                 val data = remember(current) { current.toMyPage() }
                 savedScreen.SaveableStateProvider(uid) {
@@ -86,26 +92,26 @@ internal fun FirebaseMyPageRoute(
                         onMyCommentsClick = { onSection(PersonalSection.Comments) },
                         onNotInterestedClick = { onSection(PersonalSection.Hidden) },
                         onFollowersClick = { onFriends(FriendsTab.Followers) },
-                        onFollowingClick = { onFriends(FriendsTab.Following) })
+                        onFollowingClick = { onFriends(FriendsTab.Following) },
+                        onDeleteWishClick = { id ->
+                            if (sessionActive(uid) && current.owned.any { it.wish.id == id && it.wish.authorUserId == uid }) managedWish = id
+                        })
                 }
             }
         }
     }
+    managedWish?.let { id ->
+        val row = (state as? PersonalReadState.Content)?.owned?.firstOrNull { it.wish.id == id }
+        FirebaseMyWishDelete(uid, id, row?.wish?.authorUserId, row != null,
+            deleteRepository, sessionActive, onDismiss = { managedWish = null }, onCanLeaveChanged = onCanLeaveChanged)
+    }
+
 }
 
 internal fun PersonalReadState.Content.toMyPage(): MyPageUiData {
-    val time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
     val wishes = owned.map { item ->
         val wish = item.wish
-        val visibility = if (wish.scope == FeedScope.Friends) "Followers" else "Everyone"
-        val status = when (item.metadata.status) {
-            WishReadStatus.Bought -> "Bought"
-            WishReadStatus.NotBought -> "Not bought"
-            WishReadStatus.Voting -> "Voting"
-            null -> null
-        }
-        val deadline = wish.endsAt?.let(time::format) ?: "No deadline"
-        MyPageWish(wish.id, wish.id, wish.title, listOfNotNull(visibility, status, deadline).joinToString(" · "), wish.photoUriStrings.firstOrNull())
+        MyPageWish(wish.id, wish.id, wish.title, "Buy ${wish.votePercentages().buy}% · ${wish.commentCount} comments", wish.photoUriStrings.firstOrNull())
     }
     val votes = voted.map { item ->
         val wish = item.wish
@@ -123,6 +129,6 @@ internal fun PersonalReadState.Content.toMyPage(): MyPageUiData {
         }
         UserProfileReviewUiData(item.wish.id, item.wish.title, status, item.metadata.purchaseReview.orEmpty())
     }
-    return MyPageUiData(MyPageProfile(profile.nickname, ""), "${profile.points} P",
+    return MyPageUiData(MyPageProfile(profile.nickname, "", profile.profileImageUrl.takeIf { it.isNotBlank() }), "${profile.points} P",
         followerCount, followingCount, wishes, votes, reviews)
 }

@@ -1,5 +1,15 @@
 package com.example.buyorbye.ui.home
 
+import com.example.buyorbye.ui.components.ReportConfirmation
+import com.example.buyorbye.ui.components.USER_REPORT_REASON
+import com.example.buyorbye.ui.components.EmptyMessageStyle
+import com.example.buyorbye.ui.components.RecoveryButton
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import com.example.buyorbye.ui.friends.FriendsMockData
 import com.example.buyorbye.ui.follow.rememberFollowState
 import androidx.compose.foundation.background
@@ -15,6 +25,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
@@ -89,7 +100,7 @@ fun HomeFeedRoute(
     }
 
     HomeFeedScreen(
-        uiState = uiState.copy(followingIds = followState.followingIds),
+        uiState = uiState.copy(followingIds = followState.followingIds, reportedUserIds = wishInteractions.reportedUserIds),
         onNewWishClick = onNewWishClick,
         onWishClick = onWishClick,
         onAuthorClick = onAuthorClick,
@@ -110,21 +121,13 @@ fun HomeFeedRoute(
     )
 
     reportWishId?.let { id ->
-        ConfirmationDialog(
-            title = "Report this wish?",
-            message = "This is a mock report. No information will be sent to a server.",
-            cancelLabel = "Cancel",
-            confirmLabel = "Report",
-            onCancel = { reportWishId = null },
-            onConfirm = {
-                val firstReport = wishInteractions.report(id)
-                reportWishId = null
-                onReportFeedback(if (firstReport) "Mock report submitted." else "You already reported this wish.")
-            },
-            dialogTag = "report_dialog",
-            cancelTag = "report_cancel",
-            confirmTag = "report_confirm",
-        )
+        ReportConfirmation(onCancel = { reportWishId = null }, mock = true, onConfirm = {
+            val wish = viewModel.uiState.value.allWishes.firstOrNull { it.id == id }
+            val result = wish?.let { wishInteractions.report(it, USER_REPORT_REASON) }
+            reportWishId = null
+            onReportFeedback(result?.fold({ "Mock report submitted." }, { it.message ?: "Report failed." })
+                ?: "This wish is no longer available.")
+        })
     }
 
     if (isSortSheetVisible) {
@@ -160,6 +163,7 @@ fun HomeFeedScreen(
     onHideClick: (String) -> Unit = {},
     onReportClick: ((String) -> Unit)? = null,
     readOnly: Boolean = false,
+    allowAuthorProfile: Boolean = false,
     readMetadataByWishId: Map<String, WishReadMetadata> = emptyMap(),
     readDisplay: FirebaseHomeDisplay? = null,
     rejectedDocumentCount: Int = 0,
@@ -185,7 +189,8 @@ fun HomeFeedScreen(
         else onNewWishClick != null && onWishClick != null && onVote != null)
     val noFollowing = uiState.selectedTab == HomeTab.Following && uiState.followingIds.isEmpty()
     val visibleWishes = if (readOnly) uiState.visibleWishes
-        else uiState.visibleWishes.filterNot { it.id in wishInteractions.hiddenIds }
+        else uiState.visibleWishes.filterNot { it.id in wishInteractions.hiddenIds ||
+            com.example.buyorbye.data.social.isByReportedAuthor(it.authorUserId, uiState.viewerId, wishInteractions.reportedUserIds) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -193,47 +198,56 @@ fun HomeFeedScreen(
             .then(if (applySafeDrawing) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier),
     ) {
         HomeAppBar(onNewWishClick = onNewWishClick, readOnly = readOnly)
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        val headerSizes = remember { mutableStateMapOf<String, Int>() }
+        val warning = readOnly && rejectedDocumentCount > 0 && readDisplay != FirebaseHomeDisplay.AllInvalid
+        val headerKeys = listOf("scope", "category", "sort") + if (warning) listOf("warning") else emptyList()
+        val feedPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 16.dp)
+        val feedItemSpacing = 10.dp
+        val density = LocalDensity.current
+        val verticalPaddingPx = with(density) {
+            feedPadding.calculateTopPadding().roundToPx() + feedPadding.calculateBottomPadding().roundToPx()
+        }
+        val gapsPx = with(density) { feedItemSpacing.roundToPx() } * headerKeys.size
+        val emptyHeightPx = (constraints.maxHeight - verticalPaddingPx - gapsPx -
+            headerKeys.sumOf { headerSizes[it] ?: 0 }).coerceAtLeast(0)
+        val emptyHeight = with(density) { emptyHeightPx.toDp() }
+        fun measured(key: String) = Modifier.onSizeChanged { headerSizes[key] = it.height }
         LazyColumn(
             state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .testTag("wish_feed"),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                top = 10.dp,
-                end = 16.dp,
-                bottom = 16.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize().testTag("wish_feed"),
+            contentPadding = feedPadding,
+            verticalArrangement = Arrangement.spacedBy(feedItemSpacing),
         ) {
-            item(key = "scope") { ScopeFilterRow(uiState.selectedTab, onTabSelected) }
-            item(key = "category") { CategoryFilterRow(uiState.selectedCategory, onCategorySelected) }
+            item(key = "scope") { Box(measured("scope")) { ScopeFilterRow(uiState.selectedTab, onTabSelected) } }
+            item(key = "category") { Box(measured("category")) { CategoryFilterRow(uiState.selectedCategory, onCategorySelected) } }
             item(key = "sort") {
-                SortRow(uiState.selectedSort, visibleWishes.size, onSortClick)
+                Box(measured("sort")) { SortRow(uiState.selectedSort, visibleWishes.size, onSortClick) }
             }
             if (readOnly && rejectedDocumentCount > 0 && readDisplay != FirebaseHomeDisplay.AllInvalid) {
-                item(key = "read_warning") { Text("Some wishes could not be displayed.", color = SecondaryText) }
+                item(key = "read_warning") { Box(measured("warning")) { Text("Some wishes could not be displayed.", color = SecondaryText) } }
             }
             if (readOnly && readDisplay != FirebaseHomeDisplay.Content) {
                 item(key = "read_status") {
+                    val successfulEmpty = readDisplay == FirebaseHomeDisplay.Empty || readDisplay == FirebaseHomeDisplay.FilterEmpty
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
+                        modifier = if (successfulEmpty) Modifier.fillMaxWidth().heightIn(min = emptyHeight).testTag("home_empty_region")
+                            else Modifier.fillMaxWidth().padding(top = 48.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = if (successfulEmpty) Arrangement.Center else Arrangement.spacedBy(12.dp),
                     ) {
                         when (readDisplay) {
                             FirebaseHomeDisplay.Loading -> {
-                                CircularProgressIndicator()
-                                Text("Checking feed on the server...", color = SecondaryText)
+                                CircularProgressIndicator(color = PrimaryText)
+                                Text("Loading wishes…", color = SecondaryText, style = EmptyMessageStyle)
                             }
                             FirebaseHomeDisplay.Error -> {
-                                Text("Could not load the feed. Check your connection and try again.", color = SecondaryText)
-                                if (onRetry != null) Button(onClick = onRetry) { Text("Retry") }
+                                Text("Could not load the feed. Check your connection and try again.", color = SecondaryText, style = EmptyMessageStyle)
+                                if (onRetry != null) RecoveryButton("Retry", onRetry)
                             }
                             FirebaseHomeDisplay.AllInvalid -> Text("Feed data could not be displayed.", color = SecondaryText)
-                            FirebaseHomeDisplay.FilterEmpty -> Text(if (noFollowing) "Follow people to see their wishes here." else "No wishes match this filter.", color = SecondaryText)
-                            FirebaseHomeDisplay.Empty -> Text(if (noFollowing) "Follow people to see their wishes here." else "No accessible wishes yet.", color = SecondaryText)
+                            FirebaseHomeDisplay.FilterEmpty -> Text(if (noFollowing) "Follow people to see their wishes here." else "No wishes match this filter.", color = SecondaryText, style = EmptyMessageStyle, modifier = Modifier.testTag("home_empty_text"))
+                            FirebaseHomeDisplay.Empty -> Text(if (noFollowing) "Follow people to see their wishes here." else "No accessible wishes yet.", color = SecondaryText, style = EmptyMessageStyle, modifier = Modifier.testTag("home_empty_text"))
                             else -> Unit
                         }
                     }
@@ -242,12 +256,12 @@ fun HomeFeedScreen(
                 item(key = "empty") {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 48.dp),
+                            .fillMaxWidth().heightIn(min = emptyHeight).testTag("home_empty_region"),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = if (noFollowing) "Follow people to see their wishes here." else stringResource(R.string.home_empty_feed),
+                            modifier = Modifier.testTag("home_empty_text"),
                             color = SecondaryText,
                             style = TextStyle(
                                 fontFamily = Inter,
@@ -288,6 +302,7 @@ fun HomeFeedScreen(
                         onReportClick = { onReportClick?.invoke(wish.id) },
                         allowServerReport = readOnly && onReportClick != null,
                         readOnly = readOnly,
+                        allowAuthorProfile = allowAuthorProfile,
                         readMetadata = readMetadataByWishId[wish.id],
                         allowReadOnlyDetail = allowReadOnlyDetail,
                         voteEnabled = !wish.authorUserId.isNullOrBlank() && wish.authorUserId != uiState.viewerId &&
@@ -304,6 +319,7 @@ fun HomeFeedScreen(
                 }
             }
         }
+    }
     }
 }
 

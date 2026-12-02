@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -31,15 +32,13 @@ import com.example.buyorbye.ui.alerts.AlertsScreen
 import com.example.buyorbye.ui.components.ConfirmationDialog
 import com.example.buyorbye.ui.detail.WishDetailRoute
 import com.example.buyorbye.ui.detail.WishDetailUiState
-import com.example.buyorbye.data.feed.MockCommentRepository
-import com.example.buyorbye.data.feed.MockFeedRepository
-import com.example.buyorbye.ui.follow.rememberFollowState
 import com.example.buyorbye.ui.friends.FriendsMockData
 import com.example.buyorbye.ui.friends.FriendsScreen
 import com.example.buyorbye.ui.friends.FriendsTab
 import com.example.buyorbye.ui.home.HomeFlow
 import com.example.buyorbye.ui.home.HomeFeedViewModel
-import com.example.buyorbye.ui.home.WishInteractionState
+import com.example.buyorbye.ui.home.mockMyPage
+import com.example.buyorbye.ui.home.mockProfile
 import com.example.buyorbye.ui.my.MyCommentsScreen
 import com.example.buyorbye.ui.my.LikedScreen
 import com.example.buyorbye.ui.my.MyPageMockData
@@ -54,10 +53,6 @@ import com.example.buyorbye.ui.profile.UserProfileScreen
 import com.example.buyorbye.ui.review.PurchaseReviewMockData
 import com.example.buyorbye.ui.review.PurchaseReviewScreen
 import kotlinx.coroutines.launch
-
-internal enum class MainTab(val route: String) {
-    Home("home"), Friends("friends"), Alerts("alerts"), My("my"),
-}
 
 private const val ProfileRoute = "profile/{userId}"
 private const val PointsRoute = "points"
@@ -74,6 +69,8 @@ fun MainNavigation(
     onLogout: () -> Unit,
     onNewWishClick: () -> Unit = {},
     onWishClick: (String) -> Unit = {},
+    homeViewModel: HomeFeedViewModel = viewModel<MockSessionViewModel>().session.home,
+    sessionOwner: MockSessionViewModel = viewModel(),
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -84,16 +81,11 @@ fun MainNavigation(
     var requestedFriendsTab by remember { mutableStateOf<FriendsTab?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val followState = rememberFollowState(
-        FriendsMockData.initialFollowingIds,
-    )
-    val wishInteractions = remember { WishInteractionState() }
-    val homeViewModel = remember {
-        HomeFeedViewModel(MockFeedRepository(), MockCommentRepository())
-    }
+    val followState = sessionOwner.session.follow
+    val wishInteractions = sessionOwner.session.interactions
     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
 
-    val viewerFeed = homeState.copy(followingIds = followState.followingIds)
+    val viewerFeed = homeState.copy(followingIds = followState.followingIds, reportedUserIds = wishInteractions.reportedUserIds)
     androidx.compose.runtime.SideEffect { homeViewModel.updateFollowing(followState.followingIds) }
     androidx.compose.runtime.LaunchedEffect(currentRoute) {
         if (currentRoute == LikedDetailRoute) while (true) {
@@ -112,20 +104,19 @@ fun MainNavigation(
     }
 
     fun openProfile(userId: String) {
-        if (UserProfileMockData.forUserId(userId) != null) {
-            navController.navigate("profile/${Uri.encode(userId)}")
+        if (commentAuthorUid(userId) != null && UserProfileMockData.forUserId(userId) != null) {
+            val route = "profile/${Uri.encode(userId)}"
+            navController.navigate(route) { launchSingleTop = true }
+        } else {
+            scope.launch { snackbar.showSnackbar("This user is not available.") }
         }
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0),
-        containerColor = Color.White,
+    MainNavigationShell(
+        selectedTab = selectedTab,
+        showBottomBar = selectedTab != MainTab.Home || homeRootVisible,
+        onSelect = ::selectTab,
         snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = {
-            if (selectedTab != null && (selectedTab != MainTab.Home || homeRootVisible)) {
-                MainBottomBar(selectedTab, onSelect = ::selectTab)
-            }
-        },
     ) { innerPadding ->
         NavHost(
             navController = navController,
@@ -165,19 +156,7 @@ fun MainNavigation(
             composable(MainTab.My.route) {
                 BackHandler(enabled = currentRoute == MainTab.My.route) { selectTab(MainTab.Home) }
                 MyPageScreen(
-                    data = MyPageMockData.sample.copy(balance = "${homeState.pointBalance} P", followingCount = followState.followingIds.size,
-                        votes = MyPageMockData.sample.votes.mapNotNull { row ->
-                            homeState.allWishes.find { it.id == row.feedWishId }?.let { row.copy(isAccessible = viewerFeed.canRead(it)) }
-                        },
-                        wishes = MyPageMockData.sample.wishes.mapNotNull { row ->
-                                readable.firstOrNull { it.id == row.feedWishId }?.let { wish ->
-                                    row.copy(summary = row.summary.substringBefore(" · ") + " · ${wish.commentCount} comments",
-                                        imageUri = wish.photoUriStrings.firstOrNull())
-                                }
-                            } +
-                            readable.filter { it.authorUserId == com.example.buyorbye.ui.home.MockViewerId }.map {
-                                com.example.buyorbye.ui.my.MyPageWish(it.id, it.id, it.title, it.purchaseStatus.name, it.photoUriStrings.firstOrNull())
-                            }),
+                    data = viewerFeed.mockMyPage(),
                     showBottomNavigation = false,
                     onPointsClick = { navController.navigate(PointsRoute) },
                     onReviewClick = { myWishId ->
@@ -216,6 +195,7 @@ fun MainNavigation(
                         onNewWishClick = onNewWishClick,
                         onWishClick = onWishClick,
                         initialSelectedWishId = wishId,
+                        onAuthorClick = ::openProfile,
                         viewModel = homeViewModel,
                         followState = followState,
                         wishInteractions = wishInteractions,
@@ -243,11 +223,12 @@ fun MainNavigation(
                     },
                     onDelete = homeViewModel::onCommentDelete,
                     onUndoDelete = homeViewModel::onCommentUndoDelete,
+                    deleteRestriction = { row -> homeViewModel.commentDeleteRestriction(row.wish.id) },
                 )
             }
             composable(LikedRoute) {
                 LikedScreen(
-                    wishes = homeState.allWishes.filter { it.id in wishInteractions.likedIds }
+                    wishes = homeState.allWishes.filter { it.id in wishInteractions.likedIds && !viewerFeed.byReportedAuthor(it) }
                         .sortedWith(compareByDescending<com.example.buyorbye.data.feed.Wish> { it.createdAt }.thenBy { it.id })
                         .map { it.copy(isAccessible = viewerFeed.canRead(it), isLikedByCurrentUser = true) },
                     referenceTime = homeState.referenceTime,
@@ -269,6 +250,16 @@ fun MainNavigation(
                             homeState.visibleCommentsByWishId[wishId].orEmpty(), homeState.referenceTime),
                         onBack = { navController.popBackStack() },
                         onVote = { choice -> homeViewModel.onVote(wishId, choice) },
+                        onWishAuthorClick = { authorId ->
+                            val current = homeViewModel.uiState.value
+                            if (current.allWishes.any { it.id == wishId && it.authorUserId == authorId && current.canRead(it) })
+                                openProfile(authorId)
+                        },
+                        onCommentAuthorClick = { authorId ->
+                            val current = homeViewModel.uiState.value
+                            if (current.allWishes.any { it.id == wishId && current.canRead(it) } &&
+                                current.visibleCommentsByWishId[wishId].orEmpty().any { it.authorUserId == authorId }) openProfile(authorId)
+                        },
                         onSubmitComment = { draft -> homeViewModel.onCommentSubmit(wishId, draft) },
                         onEditComment = { id, content -> homeViewModel.onCommentEdit(wishId, id, content) },
                         onDeleteComment = { id -> homeViewModel.onCommentDelete(wishId, id) },
@@ -297,15 +288,17 @@ fun MainNavigation(
                 val data = UserProfileMockData.forUserId(userId)
                 if (data != null) {
                     UserProfileScreen(
-                        data = data.copy(wishes = data.wishes.map { row ->
-                            readable.firstOrNull { it.id == row.feedWishId }?.let { wish ->
-                                row.copy(summary = row.summary.substringBefore(" · ") + " · ${wish.commentCount} comments")
-                            } ?: row
-                        }),
+                        data = viewerFeed.mockProfile(data),
                         isFollowing = followState.isFollowing(userId),
                         onFollowToggle = followState::toggle,
                         onBack = { navController.popBackStack() },
                         displayFollowersCount = followState.displayFollowers(userId, data.followersCount),
+                        showFollow = userId != viewerFeed.viewerId,
+                        onWishClick = { wishId ->
+                            val current = homeViewModel.uiState.value
+                            if (current.allWishes.any { it.id == wishId && it.authorUserId == userId && current.canRead(it) })
+                                navController.navigate("my_detail/${Uri.encode(wishId)}")
+                        },
                     )
                 } else {
                     LaunchedEffect(userId) { navController.popBackStack() }
@@ -313,7 +306,7 @@ fun MainNavigation(
             }
             composable(PointsRoute) {
                 LaunchedEffect(Unit) { homeViewModel.updateClock() }
-                PointsScreen(homeState.points.toUi(homeViewModel.uiState.value.referenceTime, java.time.ZoneId.systemDefault()), onBack = { navController.popBackStack() })
+                PointsScreen(homeState.points.toUi(homeState.referenceTime, java.time.ZoneId.systemDefault()), onBack = { navController.popBackStack() })
             }
             composable(
                 route = ReviewRoute,
@@ -350,7 +343,7 @@ fun MainNavigation(
             cancelLabel = "Cancel",
             confirmLabel = "Log out",
             onCancel = { showLogoutDialog = false },
-            onConfirm = { showLogoutDialog = false; wishInteractions.clear(); onLogout() },
+            onConfirm = { showLogoutDialog = false; homeViewModel.endSession(); sessionOwner.logout(); onLogout() },
             dialogTag = "logout_dialog",
             cancelTag = "logout_cancel",
             confirmTag = "logout_confirm",

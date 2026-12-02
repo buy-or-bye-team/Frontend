@@ -1,6 +1,8 @@
 package com.example.buyorbye.ui.navigation
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotSelected
@@ -18,8 +20,21 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import com.example.buyorbye.data.feed.FeedRepository
+import com.example.buyorbye.data.feed.CommentRepository
+import com.example.buyorbye.data.feed.MockCommentRepository
+import com.example.buyorbye.data.feed.WishComment
 import androidx.test.espresso.Espresso.pressBack
 import com.example.buyorbye.data.feed.MockFeedRepository
+import com.example.buyorbye.data.feed.CreateWishRequest
+import com.example.buyorbye.data.feed.FeedScope
+import com.example.buyorbye.data.feed.WishCategory
+import com.example.buyorbye.data.feed.VoteChoice
+import com.example.buyorbye.ui.home.HomeFeedViewModel
 import com.example.buyorbye.ui.theme.BuyOrByeTheme
 import org.junit.Rule
 import org.junit.Test
@@ -30,10 +45,51 @@ import androidx.compose.ui.unit.dp
 class MainNavigationTest {
     @get:Rule val composeRule = createComposeRule()
 
-    private fun showMain(onLogout: () -> Unit = {}) {
+    @Test fun twoMyPageTabsKeepReviewCreateEditInitialDataAndFirstRewardOnly() {
+        val model = HomeFeedViewModel(MockFeedRepository())
+        val owned = ownWish(model, "Review retained after tab restoration")
+        showMain(model = model)
+        tab("My")
+        composeRule.onNodeWithTag("my_tabs").onChildren().assertCountEquals(2)
+        composeRule.onNodeWithTag("my_tab_Reviews").assertDoesNotExist()
+        composeRule.onNodeWithTag("my_review_${owned.id}").performScrollTo().performClick()
+        composeRule.onNodeWithTag("review_choice_Bought").performClick()
+        composeRule.onNodeWithTag("review_star_4").performClick()
+        composeRule.onNodeWithTag("review_input").performTextInput("Retained initial review")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        composeRule.onNodeWithTag("review_submit").performScrollTo().performClick()
+        composeRule.runOnIdle {
+            assertEquals(185, model.uiState.value.pointBalance)
+            assertEquals(4f, model.review(owned.id)?.rating)
+        }
+        composeRule.onNodeWithTag("my_review_${owned.id}").performScrollTo().performClick()
+        composeRule.onNodeWithTag("review_choice_Bought").assertIsSelected()
+        composeRule.onNodeWithTag("review_input").assertTextContains("Retained initial review")
+        val selectionBefore = composeRule.onNodeWithTag("review_input").fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.TextSelectionRange]
+        composeRule.onNodeWithTag("review_input").performTextInputSelection(TextRange("Retained initial review".length))
+        val selectionAfter = composeRule.onNodeWithTag("review_input").fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.TextSelectionRange]
+        assertEquals(TextRange("Retained initial review".length), selectionAfter)
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendStatus(2,
+            android.os.Bundle().apply {
+                putString("qa_observation", "reviewSelectionBefore=${selectionBefore.start}:${selectionBefore.end};after=${selectionAfter.start}:${selectionAfter.end}")
+            })
+        composeRule.onNodeWithTag("review_input").performTextInput(" edited")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        composeRule.onNodeWithTag("review_submit").performScrollTo().performClick()
+        composeRule.runOnIdle {
+            assertEquals(185, model.uiState.value.pointBalance)
+            assertEquals(1, model.uiState.value.points.transactions.count { it.amount == 15 })
+            assertEquals("Retained initial review edited", model.review(owned.id)?.text)
+        }
+    }
+
+    private fun showMain(onLogout: () -> Unit = {}, model: HomeFeedViewModel? = null) {
         composeRule.setContent {
             BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
-                MainNavigation(onLogout = onLogout)
+                if (model == null) MainNavigation(onLogout = onLogout)
+                else MainNavigation(onLogout = onLogout, homeViewModel = model)
             }
         }
     }
@@ -43,32 +99,149 @@ class MainNavigationTest {
         composeRule.waitForIdle()
     }
 
+    private fun ownWish(model: HomeFeedViewModel, title: String) = model.onWishCreate(
+        CreateWishRequest("me", FeedScope.Public, WishCategory.Other, title, 100, "USD", "", emptyList(), null))
+
+    @Test
+    fun commentAuthorProfileRoundTripRestoresOriginDetailPagerAndDoesNotGrantRewards() {
+        val id = MockFeedRepository.AIRPODS_ID
+        val delegate = MockFeedRepository()
+        val feed = object : FeedRepository by delegate {
+            override fun getWishes() = delegate.getWishes().map {
+                if (it.id == id) it.copy(photoUriStrings = listOf("content://one", "content://two")) else it
+            }
+        }
+        val comments = object : CommentRepository by MockCommentRepository() {
+            override fun getVisibleComments(wishId: String) = if (wishId == id)
+                listOf(WishComment("author", id, "old nickname", "Still the same comment", authorUserId = "mina")) else emptyList()
+        }
+        val model = HomeFeedViewModel(feed, comments)
+        model.onVote(id, VoteChoice.Bye)
+        val points = model.uiState.value.points
+        showMain(model = model)
+        composeRule.onNodeWithTag("wish_card_$id").performClick()
+        composeRule.onNodeWithTag("detail_image_pager").performTouchInput { swipeLeft() }
+        composeRule.onNodeWithTag("detail_image_page").assertContentDescriptionEquals("Image 2 of 2")
+        composeRule.onNodeWithTag("comment_author_name_author").performScrollTo().performClick()
+        composeRule.onNodeWithText("@mina").assertIsDisplayed()
+        composeRule.onNodeWithTag("user_profile_wish_$id").performScrollTo().performClick()
+        composeRule.onNodeWithText("AirPods Pro (2nd gen)").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_back").performClick()
+        composeRule.onNodeWithTag("user_profile_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("user_profile_back").performClick()
+        composeRule.onNodeWithTag("comment_author_name_author").assertIsDisplayed()
+        composeRule.onNodeWithTag("wish_feed").assertDoesNotExist()
+        composeRule.onNodeWithTag("main_bottom_navigation").assertDoesNotExist()
+        composeRule.onNodeWithTag("detail_image_pager").performScrollTo()
+        composeRule.onNodeWithTag("detail_image_page").assertContentDescriptionEquals("Image 2 of 2")
+        composeRule.runOnIdle {
+            assertEquals(points, model.uiState.value.points)
+            assertEquals(VoteChoice.Bye, model.uiState.value.allWishes.single { it.id == id }.localVote)
+            assertEquals("Still the same comment", model.uiState.value.visibleCommentsByWishId[id]!!.single().content)
+        }
+    }
+
+    @Test
+    fun ownCommentUsesExistingSelfProfileWithoutFollowAndReturnsToDetail() {
+        val model = HomeFeedViewModel(MockFeedRepository())
+        val owned = ownWish(model, "My actual Wish")
+        val id = MockFeedRepository.AIRPODS_ID
+        model.onCommentSubmit(id, "own comment")
+        val comment = model.uiState.value.visibleCommentsByWishId[id]!!.last()
+        showMain(model = model)
+        composeRule.onNodeWithTag("wish_card_$id").performClick()
+        composeRule.onNodeWithTag("comment_author_avatar_${comment.id}").performScrollTo().performClick()
+        composeRule.onNodeWithText("@nickname").assertIsDisplayed()
+        composeRule.onNodeWithTag("user_profile_follow").assertDoesNotExist()
+        composeRule.onNodeWithTag("user_profile_wish_${owned.id}").assertExists()
+        composeRule.onNodeWithTag("user_profile_back").performClick()
+        composeRule.onNodeWithText("Wish details").assertIsDisplayed()
+        composeRule.onNodeWithTag("comment_menu_${comment.id}").assertExists()
+    }
+
+    @Test
+    fun profileWishUsesActualIdAndBackRestoresProfile() {
+        val model = HomeFeedViewModel(MockFeedRepository())
+        showMain(model = model)
+        composeRule.onNodeWithTag("wish_author_name_${MockFeedRepository.AIRPODS_ID}").performClick()
+        composeRule.onNodeWithTag("user_profile_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("Budget robot vacuum").assertDoesNotExist()
+        val row = composeRule.onNodeWithTag("user_profile_wish_${MockFeedRepository.AIRPODS_ID}")
+        row.performScrollTo()
+        val bounds = row.getUnclippedBoundsInRoot()
+        row.performClick()
+        composeRule.onNodeWithText("AirPods Pro (2nd gen)").assertIsDisplayed()
+        composeRule.onNodeWithTag("main_bottom_navigation").assertDoesNotExist()
+        composeRule.onNodeWithTag("detail_back").performClick()
+        composeRule.onNodeWithTag("user_profile_tab_Wishes").assertIsSelected()
+        assertEquals(bounds, row.getUnclippedBoundsInRoot())
+        composeRule.runOnIdle {
+            assertEquals(listOf(MockFeedRepository.AIRPODS_ID), model.uiState.value.allWishes
+                .filter { it.authorUserId == "mina" }.map { it.id })
+        }
+    }
+
+    @Test
+    fun detailSeparateVoteAndCommentFlowToTwoRewardsWithoutClearingDraft() {
+        val model = HomeFeedViewModel(MockFeedRepository())
+        showMain(model = model)
+        composeRule.onNodeWithTag("wish_card_${MockFeedRepository.AIRPODS_ID}").performClick()
+        composeRule.onNodeWithTag("mock_vote_comment").assertDoesNotExist()
+        composeRule.onNodeWithTag("detail_comment_input").performTextInput("Independent comment")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        composeRule.onNodeWithTag("detail_vote_buy").performScrollTo().performClick()
+        composeRule.onNodeWithTag("detail_comment_input").assertTextContains("Independent comment")
+        composeRule.runOnIdle { assertEquals(210, model.uiState.value.pointBalance) }
+        composeRule.onNodeWithTag("detail_send_comment").performClick()
+        composeRule.runOnIdle {
+            assertEquals(220, model.uiState.value.pointBalance)
+            assertEquals(listOf(10, 10), model.uiState.value.points.transactions.map { it.amount })
+            assertEquals("Independent comment", model.uiState.value.visibleCommentsByWishId[MockFeedRepository.AIRPODS_ID]!!.last().content)
+        }
+        composeRule.onNodeWithTag("detail_back").performClick()
+        tab("My")
+        composeRule.onNodeWithTag("my_tab_Votes").performClick()
+        composeRule.onNodeWithTag("my_vote_row_${MockFeedRepository.AIRPODS_ID}").performScrollTo().performClick()
+        composeRule.onNodeWithTag("detail_vote_bye").performScrollTo().performClick()
+        composeRule.onNodeWithTag("detail_back").performClick()
+        composeRule.onNodeWithText("My vote: Bye").assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals(220, model.uiState.value.pointBalance)
+            assertEquals(2, model.uiState.value.points.transactions.size)
+        }
+    }
+
     @Test
     fun myWishAndVoteDetailsReturnToTheSameMyTab() {
-        showMain()
+        val model = HomeFeedViewModel(MockFeedRepository())
+        val first = ownWish(model, "Owned headphones")
+        val second = ownWish(model, "Owned camera")
+        model.onVote(MockFeedRepository.MECHANICAL_KEYBOARD_ID, VoteChoice.Buy)
+        model.onVote(MockFeedRepository.ROBOT_VACUUM_ID, VoteChoice.Bye)
+        showMain(model = model)
         tab("My")
-        composeRule.onNodeWithTag("my_wish_row_my-wish-airpods").performClick()
+        composeRule.onNodeWithTag("my_wish_row_${first.id}").performClick()
         composeRule.onNodeWithText("Wish details").assertIsDisplayed()
-        composeRule.onNodeWithText("AirPods Pro (2nd gen)").assertIsDisplayed()
+        composeRule.onNodeWithText("Owned headphones").assertIsDisplayed()
         composeRule.onNodeWithTag("main_bottom_navigation").assertDoesNotExist()
         composeRule.onNodeWithTag("detail_back").performClick()
         composeRule.onNodeWithTag("wish_feed").assertDoesNotExist()
         composeRule.onNodeWithTag("my_tab_Wishes").assertIsSelected()
         composeRule.onNodeWithTag("main_bottom_My").assertIsSelected()
 
-        composeRule.onNodeWithTag("my_wish_row_my-wish-vacuum").performScrollTo().performClick()
-        composeRule.onNodeWithText("Budget robot vacuum").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_wish_row_${second.id}").performScrollTo().performClick()
+        composeRule.onNodeWithText("Owned camera").assertIsDisplayed()
         composeRule.onNodeWithTag("detail_back").performClick()
         composeRule.onNodeWithTag("wish_feed").assertDoesNotExist()
         composeRule.onNodeWithTag("my_tab_Wishes").assertIsSelected()
 
         composeRule.onNodeWithTag("my_tab_Votes").performScrollTo().performClick()
-        composeRule.onNodeWithTag("my_vote_row_my-vote-keyboard").performScrollTo().performClick()
+        composeRule.onNodeWithTag("my_vote_row_${MockFeedRepository.MECHANICAL_KEYBOARD_ID}").performScrollTo().performClick()
         composeRule.onNodeWithText("Mechanical keyboard").assertIsDisplayed()
         composeRule.onNodeWithTag("detail_back").performClick()
         composeRule.onNodeWithTag("wish_feed").assertDoesNotExist()
         composeRule.onNodeWithTag("my_tab_Votes").assertIsSelected()
-        composeRule.onNodeWithTag("my_vote_row_my-vote-vacuum").performScrollTo().performClick()
+        composeRule.onNodeWithTag("my_vote_row_${MockFeedRepository.ROBOT_VACUUM_ID}").performScrollTo().performClick()
         composeRule.onNodeWithText("Budget robot vacuum").assertIsDisplayed()
         composeRule.onNodeWithTag("detail_back").performClick()
         composeRule.onNodeWithTag("my_tab_Votes").assertIsSelected()
@@ -76,7 +249,8 @@ class MainNavigationTest {
         composeRule.onNodeWithTag("friend_follow_joon").performScrollTo().performClick()
         tab("My")
         composeRule.onNodeWithTag("my_tab_Votes").performScrollTo().performClick()
-        composeRule.onNodeWithTag("my_vote_row_my-vote-vacuum").performScrollTo().performClick()
+        composeRule.onNodeWithTag("my_vote_row_${MockFeedRepository.ROBOT_VACUUM_ID}").performScrollTo()
+            .assert(androidx.compose.ui.test.hasClickAction().not())
         composeRule.onNodeWithText("My vote: Bye · Locked").assertIsDisplayed()
         composeRule.onNodeWithText("Wish details").assertDoesNotExist()
     }
@@ -149,8 +323,14 @@ class MainNavigationTest {
             .assertContentDescriptionEquals("Unlike AirPods Pro (2nd gen), 1 like")
         composeRule.onNodeWithTag("detail_like_${id}_icon_filled", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag("detail_like_${id}_count", useUnmergedTree = true).assertTextEquals("1")
-        val detailLikeBounds = composeRule.onNodeWithTag("detail_like_$id").getUnclippedBoundsInRoot()
-        assertTrue(detailLikeBounds.bottom - detailLikeBounds.top >= 48.dp)
+        com.example.buyorbye.ui.c3LikeBounds(composeRule.onNodeWithTag("detail_like_$id"), "detail-like-before")
+        com.example.buyorbye.ui.c3Screenshot(composeRule, "detail-like")
+        com.example.buyorbye.ui.c3CheckLikeTouch(composeRule,
+            composeRule.onNodeWithTag("detail_like_$id"), initiallySelected = true) {
+            composeRule.onNodeWithTag("detail_like_$id").assertIsDisplayed()
+            composeRule.onNodeWithText("Wish details").assertIsDisplayed()
+        }
+        composeRule.onNodeWithTag("detail_like_${id}_count", useUnmergedTree = true).assertTextEquals("1")
         composeRule.onNodeWithTag("detail_back").performClick()
         composeRule.onNodeWithTag("wish_like_$id").assertIsSelected()
         tab("My")
@@ -268,7 +448,11 @@ class MainNavigationTest {
 
     @Test
     fun myFollowingShortcutSelectsFollowingAfterFriendsWasOnFollowers() {
-        showMain()
+        val model = HomeFeedViewModel(MockFeedRepository())
+        val initial = model.uiState.value
+        val initialOwned = initial.allWishes.count { it.authorUserId == initial.viewerId && it.isAccessible && initial.canRead(it) }
+        assertEquals(0, initialOwned)
+        showMain(model = model)
         tab("Friends")
         composeRule.onNodeWithTag("friends_tab_Followers").performClick()
         tab("My")
@@ -286,7 +470,7 @@ class MainNavigationTest {
         tab("My")
         composeRule.onNodeWithTag("my_tab_Wishes").assertIsSelected()
         composeRule.onNodeWithTag("my_stat_wishes").onChildren().onFirst()
-            .assertTextEquals("2")
+            .assertTextEquals(initialOwned.toString())
     }
 
     @Test
@@ -390,6 +574,7 @@ class MainNavigationTest {
         composeRule.onNodeWithTag("wish_menu_$id").performClick()
         composeRule.onNodeWithTag("wish_report_$id").performClick()
         composeRule.onNodeWithTag("report_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("report_reason").assertDoesNotExist()
         composeRule.onNodeWithTag("report_confirm").performClick()
         composeRule.onNodeWithText("Mock report submitted.").assertIsDisplayed()
         composeRule.onNodeWithTag("wish_card_$id").assertDoesNotExist()
@@ -519,17 +704,18 @@ class MainNavigationTest {
 
     @Test
     fun myPointsReviewUnavailableAndDirtyReviewNavigation() {
-        showMain()
+        val model = HomeFeedViewModel(MockFeedRepository())
+        val owned = ownWish(model, "Owned review product")
+        showMain(model = model)
         tab("My")
         composeRule.onNodeWithTag("my_point_shortcut").performClick()
         composeRule.onNodeWithTag("points_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("main_bottom_navigation").assertDoesNotExist()
         pressBack()
         composeRule.onNodeWithTag("my_page_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("my_review_my-wish-vacuum").performClick()
-        composeRule.onNodeWithText("Review information is unavailable.").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_review_my-wish-vacuum").assertDoesNotExist()
         composeRule.onNodeWithTag("my_page_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("my_review_my-wish-airpods").performClick()
+        composeRule.onNodeWithTag("my_review_${owned.id}").performScrollTo().performClick()
         composeRule.onNodeWithTag("review_content").assertIsDisplayed()
         composeRule.onNodeWithTag("main_bottom_navigation").assertDoesNotExist()
         composeRule.onNodeWithTag("review_choice_DidNot").performClick()
@@ -545,14 +731,19 @@ class MainNavigationTest {
 
     @Test
     fun reviewSubmitStaysOnScreenAndTopLevelSystemBackGoesHome() {
-        showMain()
+        val model = HomeFeedViewModel(MockFeedRepository())
+        val owned = ownWish(model, "Owned review product")
+        showMain(model = model)
         tab("My")
-        composeRule.onNodeWithTag("my_review_my-wish-airpods").performClick()
+        composeRule.onNodeWithTag("my_review_${owned.id}").performScrollTo().performClick()
         composeRule.onNodeWithTag("review_choice_DidNot").performClick()
         composeRule.onNodeWithTag("review_submit").performClick()
-        composeRule.onNodeWithText("Review submitted.").assertIsDisplayed()
-        composeRule.onNodeWithTag("review_content").assertIsDisplayed()
-        pressBack()
+        composeRule.onNodeWithTag("review_content").assertDoesNotExist()
+        composeRule.runOnIdle {
+            assertEquals(false, model.review(owned.id)?.bought)
+            assertEquals(com.example.buyorbye.data.feed.PurchaseStatus.NotBought,
+                model.uiState.value.allWishes.single { it.id == owned.id }.purchaseStatus)
+        }
         composeRule.onNodeWithTag("my_page_screen").assertIsDisplayed()
         pressBack()
         composeRule.onNodeWithTag("wish_feed").assertIsDisplayed()

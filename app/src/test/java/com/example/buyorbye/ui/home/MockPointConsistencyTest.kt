@@ -33,15 +33,16 @@ class MockPointConsistencyTest {
         model.onVote(MockFeedRepository.AIRPODS_ID, VoteChoice.Buy)
         model.onCommentSubmit(MockFeedRepository.AIRPODS_ID, "hello")
         val points = model.uiState.value.points
-        assertEquals(170, model.uiState.value.pointBalance)
-        assertEquals(1, points.transactions.size)
-        assertEquals(wish.id, points.transactions.single().historyId)
-        assertEquals(-30, points.transactions.single().amount)
+        assertEquals(190, model.uiState.value.pointBalance)
+        assertEquals(3, points.transactions.size)
+        assertEquals(wish.id, points.transactions.first().historyId)
+        assertEquals(-30, points.transactions.first().amount)
+        assertEquals(10, points.transactions.last().amount)
         val ui = points.toUi(now, zone)
-        assertEquals("170 P", ui.balance)
+        assertEquals("190 P", ui.balance)
         assertEquals("-30P", ui.spentThisMonth)
-        assertEquals("+0P", ui.earnedThisMonth)
-        assertEquals("-30P", ui.history.single().amount)
+        assertEquals("+20P", ui.earnedThisMonth)
+        assertEquals(listOf("-30P", "+10P", "+10P"), ui.history.map { it.amount })
     }
 
     @Test fun failedOrUnsubmittedCreationHasNoTransaction() {
