@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
 import com.example.buyorbye.data.feed.MockFeedRepository
+import com.example.buyorbye.data.personal.HiddenEntry
+import com.example.buyorbye.data.personal.HiddenRecord
 import com.example.buyorbye.ui.theme.BuyOrByeTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -53,8 +55,8 @@ class WishListsScreenTest {
         rule.setContent {
             BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
                 Box(Modifier.height(320.dp)) {
-                    NotInterestedScreen(wishes, onBack = {}, onRestore = {},
-                        referenceTime = repository.referenceTime)
+                    val entries = wishes.map { HiddenEntry(HiddenRecord(it.id, 0), it) }
+                    HiddenWishesContent(entries, onBack = {}, onRestore = {}, referenceTime = repository.referenceTime)
                 }
             }
         }

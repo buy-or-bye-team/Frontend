@@ -1,9 +1,12 @@
 package com.example.buyorbye.ui.points
 
+import com.example.buyorbye.ui.my.toUi
+
 data class PointHistoryItem(
     val event: String,
     val date: String,
     val amount: String,
+    val historyId: String? = null,
 )
 
 data class PointsUiData(
@@ -13,17 +16,20 @@ data class PointsUiData(
     val history: List<PointHistoryItem>,
 )
 
+/**
+ * 200P is the existing opening balance, outside the current session's transaction history.
+ * Only actual Mock actions append transactions; no synthetic reward is recorded.
+ */
+data class MockPointState(
+    val transactions: List<com.example.buyorbye.data.model.PointHistoryDto> = emptyList(),
+) {
+    val balance: Int get() = 200 + transactions.sumOf { it.amount }
+
+    fun toUi(now: java.time.Instant, zone: java.time.ZoneId): PointsUiData =
+        com.example.buyorbye.data.personal.PointLedger(balance,
+            transactions.sortedByDescending { it.createdAt }).toUi(now, zone)
+}
+
 object PointsMockData {
-    val sample = PointsUiData(
-        balance = "200 P",
-        earnedThisMonth = "+000P",
-        spentThisMonth = "-000P",
-        history = listOf(
-            PointHistoryItem("Voted", "2026.11.05", "+00P"),
-            PointHistoryItem("Commented", "2026.11.04", "+00P"),
-            PointHistoryItem("Posted a wishlist", "2026.11.03", "-00P"),
-            PointHistoryItem("Voted", "2026.11.02", "+00P"),
-            PointHistoryItem("Commented", "2026.11.01", "+00P"),
-        ),
-    )
+    val sample = MockPointState().toUi(java.time.Instant.EPOCH, java.time.ZoneOffset.UTC)
 }

@@ -33,6 +33,15 @@ class NewWishValidatorTest {
     }
 
     @Test
+    fun confirmedDollarInputsConvertToExactCentsWithoutProductCap() {
+        val examples = mapOf("0.01" to 1L, "7" to 700L, "7.9" to 790L,
+            "7.99" to 799L, "799.00" to 79_900L, "1000000.00" to 100_000_000L)
+        examples.forEach { (price, cents) ->
+            assertEquals(cents, (validate(price) as NewWishValidationResult.Valid).value.priceMinorUnits)
+        }
+    }
+
+    @Test
     fun overflowingPriceAndPastEndTimeAreRejected() {
         assertInvalid(
             validState(price = "999999999999999999999999.99"),

@@ -19,7 +19,7 @@ class PointsScreenTest {
     @get:Rule val composeRule = createComposeRule()
 
     @Test
-    fun displaysMockBalanceStatsAndFiveHistoryItems() {
+    fun displaysOpeningBalanceAndEmptySessionHistory() {
         composeRule.setContent {
             BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
                 PointsScreen(data = PointsMockData.sample, onBack = {})
@@ -28,20 +28,12 @@ class PointsScreenTest {
 
         composeRule.onNodeWithText("My points").assertIsDisplayed()
         composeRule.onNodeWithText("200 P").assertIsDisplayed()
-        composeRule.onNodeWithText("+000P").assertIsDisplayed()
-        composeRule.onNodeWithText("-000P").assertIsDisplayed()
+        composeRule.onNodeWithText("+0P").assertIsDisplayed()
+        composeRule.onNodeWithText("0P").assertIsDisplayed()
         composeRule.onNodeWithText("Point history").assertIsDisplayed()
 
-        PointsMockData.sample.history.forEachIndexed { index, item ->
-            composeRule.onNodeWithTag("points_content").performScrollToIndex(index + 3)
-            composeRule.onNodeWithTag("points_history_row_$index").assertIsDisplayed()
-            composeRule.onNodeWithText(item.date).assertIsDisplayed()
-            if (item.event == "Posted a wishlist") {
-                composeRule.onNodeWithText(item.event).assertIsDisplayed()
-                composeRule.onNodeWithText(item.amount).assertIsDisplayed()
-            }
-        }
-        assertEquals(5, PointsMockData.sample.history.size)
+        assertEquals(0, PointsMockData.sample.history.size)
+        composeRule.onNodeWithText("No point history yet.").assertIsDisplayed()
     }
 
     @Test
@@ -62,7 +54,9 @@ class PointsScreenTest {
         composeRule.setContent {
             BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
                 PointsScreen(
-                    data = PointsMockData.sample,
+                    data = MockPointState((1..5).map {
+                        com.example.buyorbye.data.model.PointHistoryDto("test-$it", -30, "Wish posted $it", it.toLong())
+                    }).toUi(java.time.Instant.ofEpochMilli(5), java.time.ZoneOffset.UTC),
                     onBack = {},
                     modifier = Modifier.height(320.dp),
                 )
@@ -71,6 +65,6 @@ class PointsScreenTest {
 
         composeRule.onNodeWithTag("points_content").performScrollToIndex(7)
         composeRule.onNodeWithTag("points_history_row_4").assertIsDisplayed()
-        composeRule.onNodeWithText("2026.11.01").assertIsDisplayed()
+        composeRule.onNodeWithText("Wish posted 1").assertIsDisplayed()
     }
 }

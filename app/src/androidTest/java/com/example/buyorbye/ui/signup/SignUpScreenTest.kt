@@ -351,7 +351,7 @@ class SignUpScreenTest {
                 return nicknameResult.await()
             }
 
-            override suspend fun signUp(nickname: String, email: String, password: String): SignUpResult =
+            override suspend fun signUp(nickname: String, email: String, password: String, profileImageUri: android.net.Uri?): SignUpResult =
                 error("Sign up is not expected in this test")
         }
         val viewModel = SignUpViewModel(repository)

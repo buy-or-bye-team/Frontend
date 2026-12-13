@@ -43,8 +43,9 @@ fun LikedScreen(
             LazyColumn(Modifier.fillMaxSize().testTag("liked_list"),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
                 items(wishes, key = { it.id }) { wish ->
-                    WishListRow(wish, referenceTime, if (wish.localVote == null) "Vote" else "✓ Voted",
-                        onAction = { onWishClick(wish.id) }, onWishClick = { onWishClick(wish.id) },
+                    WishListRow(wish, referenceTime, if (!wish.isAccessible) "Locked" else if (wish.localVote == null) "Vote" else "✓ Voted",
+                        onAction = { if (wish.isAccessible) onWishClick(wish.id) }, actionEnabled = wish.isAccessible,
+                        onWishClick = if (wish.isAccessible) ({ onWishClick(wish.id) }) else null,
                         rowTag = "liked_wish_${wish.id}", actionTag = "liked_vote_${wish.id}")
                 }
             }

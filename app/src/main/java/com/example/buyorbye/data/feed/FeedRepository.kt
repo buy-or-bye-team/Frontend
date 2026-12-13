@@ -21,6 +21,7 @@ interface FeedRepository {
     val referenceTime: Instant
 
     fun getWishes(): List<Wish>
+    fun setPurchaseStatus(wishId: String, status: PurchaseStatus)
 
     fun vote(wishId: String, choice: VoteChoice): List<Wish>
 
@@ -35,10 +36,14 @@ class MockFeedRepository(
     private val clock: Clock = Clock.systemUTC(),
 ) : FeedRepository {
 
-    override val referenceTime: Instant = clock.instant()
+    override val referenceTime: Instant get() = clock.instant()
 
     private var wishes = createMockWishes(referenceTime)
     private var nextCreatedWishId = 1L
+
+    override fun setPurchaseStatus(wishId: String, status: PurchaseStatus) {
+        wishes = wishes.map { if (it.id == wishId) it.copy(purchaseStatus = status) else it }
+    }
 
     override fun getWishes(): List<Wish> = wishes
 
@@ -150,7 +155,7 @@ class MockFeedRepository(
                 title = "AirPods Pro (2nd gen)",
                 priceMinorUnits = 24_900,
                 currencyCode = "USD",
-                commentCount = 12,
+                commentCount = 2,
                 buyVotes = 62,
                 byeVotes = 38,
                 createdAt = referenceTime.minus(Duration.ofHours(4)),
@@ -166,7 +171,7 @@ class MockFeedRepository(
                 title = "Mechanical keyboard",
                 priceMinorUnits = 8_900,
                 currencyCode = "USD",
-                commentCount = 6,
+                commentCount = 0,
                 buyVotes = 45,
                 byeVotes = 15,
                 createdAt = referenceTime.minus(Duration.ofHours(2)),
@@ -182,7 +187,7 @@ class MockFeedRepository(
                 title = "Wireless headphones",
                 priceMinorUnits = 12_900,
                 currencyCode = "USD",
-                commentCount = 9,
+                commentCount = 0,
                 buyVotes = 30,
                 byeVotes = 20,
                 createdAt = referenceTime.minus(Duration.ofHours(3)),
@@ -198,7 +203,7 @@ class MockFeedRepository(
                 title = "Budget robot vacuum",
                 priceMinorUnits = 19_900,
                 currencyCode = "USD",
-                commentCount = 8,
+                commentCount = 0,
                 buyVotes = 70,
                 byeVotes = 130,
                 createdAt = referenceTime.minus(Duration.ofHours(1)),

@@ -3,6 +3,7 @@ package com.example.buyorbye.ui.review
 data class PurchaseReviewProduct(
     val name: String,
     val result: String,
+    val imageUri: String? = null,
 )
 
 object PurchaseReviewMockData {

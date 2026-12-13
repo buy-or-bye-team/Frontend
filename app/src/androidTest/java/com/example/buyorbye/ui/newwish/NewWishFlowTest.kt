@@ -76,7 +76,7 @@ class NewWishFlowTest {
             .assertTextEquals("No end time · Voting stays open until you close it.")
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Back").performClick()
-        composeRule.onNodeWithText("3 wishes").assertIsDisplayed()
+        composeRule.onNodeWithText("4 wishes").assertIsDisplayed()
         composeRule.onNodeWithTag("category_row").performScrollToNode(
             androidx.compose.ui.test.hasText("Other"))
         composeRule.onNodeWithTag("category_Other").performClick().assertIsSelected()
@@ -86,7 +86,7 @@ class NewWishFlowTest {
         composeRule.onNodeWithTag("category_row").performScrollToNode(
             androidx.compose.ui.test.hasText("All"))
         composeRule.onNodeWithTag("category_All").performClick().assertIsSelected()
-        composeRule.onNodeWithText("3 wishes").assertIsDisplayed()
+        composeRule.onNodeWithText("4 wishes").assertIsDisplayed()
         composeRule.runOnIdle {
             assertTrue(feedViewModel.uiState.value.allWishes.any { it.id == "new-wish-1" })
         }

@@ -33,6 +33,27 @@ class NewWishScreenTest {
     private val clock = Clock.fixed(Instant.parse("2026-11-08T10:00:00Z"), ZoneOffset.UTC)
 
     @Test
+    fun selectedPhotoGroupIsCenteredWhenItFitsAndRemainsRemovable() {
+        var state by mutableStateOf(NewWishUiState(selectedPhotoUris = listOf("content://photo")))
+        composeRule.setContent {
+            BuyOrByeTheme(darkTheme = false, dynamicColor = false) {
+                NewWishScreen(state, onBack = {}, onAddPhotos = {},
+                    onRemovePhoto = { state = state.copy(selectedPhotoUris = state.selectedPhotoUris - it) },
+                    onProductNameChange = {}, onPriceChange = {}, onCategorySelected = {},
+                    onDescriptionChange = {}, onVisibilitySelected = {}, onNoEndTimeSelected = {},
+                    onSetEndTimeSelected = {}, onPostWish = {})
+            }
+        }
+        val strip = composeRule.onNodeWithTag("new_wish_photo_strip").fetchSemanticsNode().boundsInRoot
+        val photo = composeRule.onNodeWithContentDescription("Selected product photo 1").fetchSemanticsNode().boundsInRoot
+        // One76dp photo +8dp gap +76dp add tile are centered as a group.
+        val add = composeRule.onNodeWithText("+").fetchSemanticsNode().boundsInRoot
+        assertEquals(strip.center.x, (photo.left + add.center.x + photo.width / 2) / 2, 2f)
+        composeRule.onNodeWithContentDescription("Remove photo 1").performClick()
+        composeRule.onNodeWithTag("new_wish_add_photos").assertIsDisplayed()
+    }
+
+    @Test
     fun formInputsCategoryVisibilityAndPhotoControlsUpdateCallbacks() {
         var state by mutableStateOf(NewWishUiState())
         var addPhotoClicks by mutableIntStateOf(0)
@@ -61,7 +82,7 @@ class NewWishScreenTest {
         composeRule.onNodeWithTag("new_wish_product_name").performTextInput("Camera")
         composeRule.onNodeWithTag("new_wish_price").performTextInput("149.99")
         composeRule.onNodeWithTag("new_wish_category_Other").performClick().assertIsSelected()
-        composeRule.onNodeWithText("Friends only").performClick().assertIsSelected()
+        composeRule.onNodeWithText("Followers").performClick().assertIsSelected()
         composeRule.onNodeWithTag("new_wish_add_photos").performClick()
 
         composeRule.runOnIdle {

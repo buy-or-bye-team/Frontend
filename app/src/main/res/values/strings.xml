@@ -32,8 +32,8 @@
         <item quantity="one">%1$d wish</item>
         <item quantity="other">%1$d wishes</item>
     </plurals>
-    <string name="scope_public">Public</string>
-    <string name="scope_friends">Friends</string>
+    <string name="visibility_everyone">Everyone</string>
+    <string name="visibility_followers">Followers</string>
     <string name="category_all">All</string>
     <string name="category_electronics">Electronics</string>
     <string name="category_beauty">Beauty</string>
@@ -72,7 +72,7 @@
         <item quantity="other">%1$d votes</item>
     </plurals>
     <string name="detail_comment_summary">Comment Summary</string>
-    <string name="detail_comment_summary_placeholder">....</string>
+    <string name="detail_comment_summary_placeholder">AI summary is available in Firebase mode.</string>
     <string name="detail_comments_title">Comments (%1$d)</string>
     <string name="detail_write_comment">Write a comment</string>
     <string name="send_comment">Send comment</string>
@@ -103,14 +103,13 @@
     <string name="new_wish_description">Description</string>
     <string name="new_wish_description_placeholder">Why are you unsure?</string>
     <string name="new_wish_visibility">Visibility</string>
-    <string name="new_wish_friends_only">Friends only</string>
     <string name="new_wish_end_time">End time</string>
     <string name="new_wish_no_end_time">No end time</string>
     <string name="new_wish_set_end_time">Set end time</string>
     <string name="new_wish_no_end_explanation">Voting stays open until you close it.</string>
     <string name="new_wish_selected_end">Ends %1$s</string>
     <string name="new_wish_points_title">Posting uses points</string>
-    <string name="new_wish_points_balance">Balance 000P → -00P</string>
+    <string name="new_wish_points_balance">Balance 200P → 170P · Posting costs 30P</string>
     <string name="new_wish_post">Post wish</string>
     <string name="new_wish_discard_title">Discard this wish?</string>
     <string name="new_wish_discard_message">Your changes will be lost.</string>

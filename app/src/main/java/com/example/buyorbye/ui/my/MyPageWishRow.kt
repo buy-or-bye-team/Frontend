@@ -1,5 +1,11 @@
 package com.example.buyorbye.ui.my
 
+import androidx.compose.runtime.*
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.example.buyorbye.ui.components.ActionPopupMenu
+import com.example.buyorbye.ui.components.ActionMenuItem
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,14 +44,17 @@ internal fun MyPageWishRow(
     wish: MyPageWish,
     onReviewClick: (() -> Unit)? = null,
     onWishClick: (() -> Unit)? = null,
+    showReview: Boolean = true,
+    onDeleteClick: (() -> Unit)? = null,
 ) {
+    var menu by remember(wish.id) { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth().height(72.dp)
             .then(onWishClick?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier)
             .testTag("my_wish_row_${wish.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MyPageThumbnail()
+        WishImage(wish.imageUri, Modifier.size(56.dp))
         Spacer(Modifier.width(12.dp))
         Column(
             modifier = Modifier.weight(1f),
@@ -66,35 +75,38 @@ internal fun MyPageWishRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(8.dp))
-        Box(
-            modifier = Modifier.width(72.dp).height(31.dp)
-                .background(Color.White, RoundedCornerShape(10.dp))
-                .border(1.dp, ReviewBorder, RoundedCornerShape(10.dp))
-                .then(onReviewClick?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier)
-                .testTag("my_review_${wish.id}"),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                "Review",
-                color = ReviewText,
-                style = TextStyle(fontFamily = Inter, fontSize = 12.sp, fontWeight = FontWeight.Medium),
-            )
+        if (showReview) {
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier.width(72.dp).height(31.dp)
+                    .background(Color.White, RoundedCornerShape(10.dp))
+                    .border(1.dp, ReviewBorder, RoundedCornerShape(10.dp))
+                    .then(onReviewClick?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier)
+                    .testTag("my_review_${wish.id}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "Review",
+                    color = ReviewText,
+                    style = TextStyle(fontFamily = Inter, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                )
+            }
         }
+        if (onDeleteClick != null) Box(Modifier.size(48.dp)) {
+            Box(Modifier.size(48.dp).clickable(role = Role.Button) { menu = true }
+                .semantics { contentDescription = "Manage ${wish.name}" }
+                .testTag("my_wish_manage_${wish.id}"), contentAlignment = Alignment.Center) {
+                Text("⋮", fontFamily = Inter, fontSize = 22.sp, color = Secondary)
+            }
+            if (menu) ActionPopupMenu(listOf(ActionMenuItem("Delete", "my_wish_delete_${wish.id}",
+                onClick = { menu = false; onDeleteClick() }, destructive = true)),
+                onDismiss = { menu = false }, popupTag = "my_wish_menu_${wish.id}")
+        }
+
     }
 }
 
 @Composable
 internal fun MyPageThumbnail() {
-    Box(
-        modifier = Modifier.size(56.dp)
-            .background(ImageBackground, RoundedCornerShape(10.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            "IMG",
-            color = Secondary,
-            style = TextStyle(fontFamily = Inter, fontSize = 11.sp, fontWeight = FontWeight.Normal),
-        )
-    }
+    WishImage(null, Modifier.size(56.dp))
 }

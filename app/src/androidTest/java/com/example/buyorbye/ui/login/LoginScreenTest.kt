@@ -39,6 +39,37 @@ class LoginScreenTest {
     val composeRule = createComposeRule()
 
     @Test
+    fun firebaseRootShellUsesBottomTabsWithoutTemporaryHeader() {
+        composeRule.setContent {
+            BuyOrByeTheme {
+                com.example.buyorbye.ui.navigation.MainNavigationShell(
+                    selectedTab = com.example.buyorbye.ui.navigation.MainTab.Home,
+                    showBottomBar = true, onSelect = {},
+                ) { androidx.compose.material3.Text("Home content") }
+            }
+        }
+        composeRule.onNodeWithTag("main_bottom_navigation").assertIsDisplayed()
+        composeRule.onNodeWithText("People").assertIsDisplayed()
+        composeRule.onNodeWithText("Backend", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Log out").assertDoesNotExist()
+    }
+
+    @Test
+    fun demonstrationHidesUnconnectedGoogleActionAndKeepsEmailLogin() {
+        composeRule.setContent {
+            LoginScreen(
+                uiState = LoginUiState(),
+                onEmailChange = {}, onPasswordChange = {},
+                onPasswordVisibilityChange = {}, onLoginClick = {},
+                onSignUpClick = {}, onGoogleLoginClick = {},
+                showGoogleLogin = false,
+            )
+        }
+        composeRule.onNodeWithText("Continue with Google").assertDoesNotExist()
+        composeRule.onNodeWithText("Login").assertIsDisplayed()
+    }
+
+    @Test
     fun inputsVisibilityAndCallbacksWork() {
         var state by mutableStateOf(LoginUiState())
         var loginClicks = 0

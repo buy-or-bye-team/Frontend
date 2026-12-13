@@ -6,7 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.viewModelScope
-import com.example.buyorbye.data.auth.MockSignUpRepository
+import com.example.buyorbye.data.auth.AuthRepositoryProvider
 import com.example.buyorbye.data.auth.NicknameAvailabilityResult
 import com.example.buyorbye.data.auth.SignUpRepository
 import com.example.buyorbye.data.auth.SignUpResult
@@ -88,7 +88,7 @@ class SignUpViewModel(
         _uiState.update { it.copy(confirmPassword = confirmPassword, confirmPasswordError = null) }
     }
 
-    fun onPhotoSelected(uri: Uri) {
+    fun onPhotoSelected(uri: Uri?) {
         if (_uiState.value.isLoading) return
         _uiState.update { it.copy(photoUri = uri) }
     }
@@ -177,6 +177,7 @@ class SignUpViewModel(
                     nickname = currentState.nickname,
                     email = normalizedEmail,
                     password = currentState.password,
+                    profileImageUri = currentState.photoUri,
                 )
             ) {
                 SignUpResult.Success -> {
@@ -245,10 +246,12 @@ class SignUpViewModel(
         const val NICKNAME_UNAVAILABLE_MESSAGE = "Nickname is unavailable."
         const val NICKNAME_CHECKING_MESSAGE = "Checking availability..."
 
-        val Factory: ViewModelProvider.Factory = viewModelFactory {
+        fun factory(createRepository: () -> SignUpRepository): ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                SignUpViewModel(signUpRepository = MockSignUpRepository())
+                SignUpViewModel(signUpRepository = createRepository())
             }
         }
+
+        val Factory: ViewModelProvider.Factory = factory(AuthRepositoryProvider.Mock.createSignUpRepository)
     }
 }

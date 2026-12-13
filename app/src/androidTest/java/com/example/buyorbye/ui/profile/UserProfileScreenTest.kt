@@ -48,7 +48,7 @@ class UserProfileScreenTest {
 
         composeRule.onNodeWithText("Profile").assertIsDisplayed()
         composeRule.onNodeWithText("@mina").assertIsDisplayed()
-        composeRule.onNodeWithText("Gadget lover. I always ask before I buy.").assertIsDisplayed()
+        composeRule.onNodeWithText("Gadget lover. I always ask before I buy.").assertDoesNotExist()
         listOf("18", "124", "87", "Followers", "Following").forEach { text ->
             composeRule.onNodeWithText(text).assertIsDisplayed()
         }
@@ -56,10 +56,10 @@ class UserProfileScreenTest {
         composeRule.onNodeWithTag("user_profile_tab_Reviews").assertIsNotSelected()
         composeRule.onNodeWithTag("user_profile_wish_profile-airpods").assertIsDisplayed()
         composeRule.onNodeWithText("AirPods Pro (2nd gen)").assertIsDisplayed()
-        composeRule.onNodeWithText("Buy 62% · 12 comments").assertIsDisplayed()
+        composeRule.onNodeWithText("Buy 62% · 2 comments").assertIsDisplayed()
         composeRule.onNodeWithTag("user_profile_wish_profile-vacuum").assertIsDisplayed()
         composeRule.onNodeWithText("Budget robot vacuum").assertIsDisplayed()
-        composeRule.onNodeWithText("Bye 65% · 8 comments").assertIsDisplayed()
+        composeRule.onNodeWithText("Bye 65% · 0 comments").assertIsDisplayed()
         composeRule.onNodeWithTag("user_profile_vote_profile-airpods").assert(!hasClickAction())
         composeRule.onNodeWithTag("user_profile_vote_profile-vacuum").assert(!hasClickAction())
         composeRule.onNodeWithText("Vote").assertIsDisplayed()

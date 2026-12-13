@@ -56,7 +56,7 @@ internal fun MainBottomBar(selectedTab: MainTab, onSelect: (MainTab) -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 TabIcon(tab, color)
-                Text(tab.name, color = color,
+                Text(if (tab == MainTab.Friends) "People" else tab.name, color = color,
                     style = TextStyle(fontFamily = Inter, fontSize = 11.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal))
             }

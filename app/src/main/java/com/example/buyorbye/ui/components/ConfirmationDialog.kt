@@ -39,6 +39,9 @@ fun ConfirmationDialog(
     dialogTag: String,
     cancelTag: String,
     confirmTag: String,
+    confirmEnabled: Boolean = true,
+    additionalContent: (@Composable () -> Unit)? = null,
+    cancelEnabled: Boolean = true,
 ) {
     Dialog(onDismissRequest = onCancel) {
         Surface(
@@ -60,6 +63,7 @@ fun ConfirmationDialog(
                     fontFamily = Inter, fontWeight = FontWeight.Normal,
                     fontSize = 14.sp, lineHeight = 20.sp,
                 ))
+                additionalContent?.invoke()
                 Spacer(Modifier.height(2.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -67,6 +71,7 @@ fun ConfirmationDialog(
                 ) {
                     Button(
                         onClick = onCancel,
+                        enabled = cancelEnabled,
                         modifier = Modifier.weight(1f).height(48.dp).testTag(cancelTag),
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, Border),
@@ -85,6 +90,7 @@ fun ConfirmationDialog(
                     }
                     Button(
                         onClick = onConfirm,
+                        enabled = confirmEnabled,
                         modifier = Modifier.weight(1f).height(48.dp).testTag(confirmTag),
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(

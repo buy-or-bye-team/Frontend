@@ -30,7 +30,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import com.example.buyorbye.data.review.PurchaseReviewInput
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -73,10 +74,15 @@ fun PurchaseReviewScreen(
     product: PurchaseReviewProduct,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    initial: PurchaseReviewInput? = null,
+    enabled: Boolean = true,
+    message: String? = null,
+    onSubmit: ((PurchaseReviewInput) -> Unit)? = null,
 ) {
-    var choice by rememberSaveable { mutableStateOf<PurchaseChoice?>(null) }
-    var rating by rememberSaveable { mutableIntStateOf(0) }
-    var review by rememberSaveable { mutableStateOf("") }
+    val initialChoice = initial?.let { if (it.bought) PurchaseChoice.Bought else PurchaseChoice.DidNot }
+    var choice by rememberSaveable { mutableStateOf(initialChoice) }
+    var rating by rememberSaveable { mutableFloatStateOf(initial?.rating ?: 0f) }
+    var review by rememberSaveable { mutableStateOf(initial?.text.orEmpty()) }
     var submitted by rememberSaveable { mutableStateOf(false) }
     var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
@@ -84,7 +90,9 @@ fun PurchaseReviewScreen(
     val focusManager = LocalFocusManager.current
 
     val requestBack = {
-        if (!submitted && (choice != null || rating > 0 || review.isNotBlank())) {
+        if (!enabled) {
+            // Keep the current server save attached; no discard dialog while saving.
+        } else if (!submitted && (choice != initialChoice || rating != (initial?.rating ?: 0f) || review != initial?.text.orEmpty())) {
             showDiscardDialog = true
         } else {
             onBack()
@@ -128,23 +136,33 @@ fun PurchaseReviewScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 ProductSummary(product)
-                PurchaseChoiceSection(choice, enabled = !submitted, onChoice = { choice = it })
+                message?.let { Text(it, color = Secondary) }
+                PurchaseChoiceSection(choice, enabled = enabled && !submitted, onChoice = { choice = it })
                 if (choice == PurchaseChoice.Bought) {
-                    SatisfactionSection(rating, enabled = !submitted, onRating = { rating = it })
-                    ReviewInput(review, enabled = !submitted, onReviewChange = { value -> review = value.limitCodePoints(200) })
+                    SatisfactionSection(rating, enabled = enabled && !submitted, onRating = { rating = it.toFloat() })
+                    ReviewInput(review, enabled = enabled && !submitted, onReviewChange = { value -> review = value.limitCodePoints(200) })
                 }
-                SubmitButton(enabled = !submitted) {
+                SubmitButton(enabled = enabled && !submitted) {
                     val message = when {
                         choice == null -> "Choose whether you bought it."
-                        choice == PurchaseChoice.Bought && rating == 0 -> "Select a satisfaction rating."
+                        choice == PurchaseChoice.Bought && rating !in 1f..5f -> "Select a satisfaction rating."
                         choice == PurchaseChoice.Bought && review.isBlank() -> "Write a review."
+                        choice == PurchaseChoice.Bought && review.codePointCount(0, review.length) > 200 ->
+                            "Shorten your review to 200 characters."
+                        onSubmit != null -> {
+                            val bought = choice == PurchaseChoice.Bought
+                            onSubmit(PurchaseReviewInput(bought, if (bought) rating else 0f,
+                                if (bought) review.trim() else ""))
+                            focusManager.clearFocus()
+                            null
+                        }
                         else -> {
                             submitted = true
                             focusManager.clearFocus()
                             "Review submitted."
                         }
                     }
-                    scope.launch {
+                    if (message != null) scope.launch {
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(message)
                     }
@@ -181,12 +199,7 @@ private fun ProductSummary(product: PurchaseReviewProduct) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier.size(56.dp).background(ImageBackground, RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("IMG", color = Secondary, style = reviewStyle(12, FontWeight.Medium))
-        }
+        com.example.buyorbye.ui.my.WishImage(product.imageUri, Modifier.size(56.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(product.name, color = Primary, style = reviewStyle(14, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(product.result, color = Secondary, style = reviewStyle(12, FontWeight.Normal))
@@ -229,7 +242,7 @@ private fun ChoiceButton(
 }
 
 @Composable
-private fun SatisfactionSection(rating: Int, enabled: Boolean, onRating: (Int) -> Unit) {
+private fun SatisfactionSection(rating: Float, enabled: Boolean, onRating: (Int) -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth().height(93.dp)
             .background(Surface, RoundedCornerShape(12.dp)).padding(vertical = 8.dp),
@@ -241,7 +254,7 @@ private fun SatisfactionSection(rating: Int, enabled: Boolean, onRating: (Int) -
             for (score in 1..5) {
                 Box(
                     modifier = Modifier.size(36.dp)
-                        .selectable(selected = rating == score, enabled = enabled, role = Role.RadioButton, onClick = { onRating(score) })
+                        .selectable(selected = rating == score.toFloat(), enabled = enabled, role = Role.RadioButton, onClick = { onRating(score) })
                         .testTag("review_star_$score"),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -249,7 +262,8 @@ private fun SatisfactionSection(rating: Int, enabled: Boolean, onRating: (Int) -
                 }
             }
         }
-        Text("$rating / 5", color = Secondary, style = reviewStyle(12, FontWeight.Normal))
+        val ratingLabel = if (rating == rating.toInt().toFloat()) rating.toInt().toString() else rating.toString()
+        Text("$ratingLabel / 5", color = Secondary, style = reviewStyle(12, FontWeight.Normal))
     }
 }
 

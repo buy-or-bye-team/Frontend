@@ -36,6 +36,7 @@ fun WishLikeButton(
     onClick: () -> Unit,
     tag: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     require(count >= 0)
     val countDescription = if (count == 1) "1 like" else "$count likes"
@@ -43,7 +44,7 @@ fun WishLikeButton(
     Box(
         modifier = modifier
             .size(48.dp)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics {
                 contentDescription = if (liked) "Unlike $wishTitle, $countDescription"
                     else "Like $wishTitle, $countDescription"

@@ -1,11 +1,15 @@
 package com.example.buyorbye.ui.my
 
+import com.example.buyorbye.ui.components.EmptyMessageStyle
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,10 +30,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -38,12 +45,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -61,7 +71,10 @@ private val LightBorder = Color(0xFFE5E7EB)
 private val StatsBackground = Color(0xFFF9FAFB)
 private val Pink = Color(0xFFFF008C)
 
-private enum class MyPageTab { Wishes, Votes }
+internal enum class MyPageTab(val label: String) { Wishes("My wishes"), Votes("My votes") }
+
+internal fun restoredMyPageTab(name: String): MyPageTab =
+    MyPageTab.entries.firstOrNull { it.name == name } ?: MyPageTab.Wishes
 private enum class BottomItem { Home, Friends, Alerts, My }
 
 @Composable
@@ -78,10 +91,12 @@ fun MyPageScreen(
     onNotInterestedClick: (() -> Unit)? = null,
     onFollowersClick: (() -> Unit)? = null,
     onFollowingClick: (() -> Unit)? = null,
+    showUnavailableActions: Boolean = true,
+    onDeleteWishClick: ((String) -> Unit)? = null,
 ) {
     MyPageContent(data, modifier, MyPageTab.Wishes, showBottomNavigation, onPointsClick, onReviewClick,
         onWishClick, onLogoutClick, onMyCommentsClick, onLikedClick, onNotInterestedClick,
-        onFollowersClick, onFollowingClick)
+        onFollowersClick, onFollowingClick, showUnavailableActions, onDeleteWishClick)
 }
 
 @Composable
@@ -99,9 +114,11 @@ private fun MyPageContent(
     onNotInterestedClick: (() -> Unit)?,
     onFollowersClick: (() -> Unit)? = null,
     onFollowingClick: (() -> Unit)? = null,
+    showUnavailableActions: Boolean = true,
+    onDeleteWishClick: ((String) -> Unit)? = null,
 ) {
     var selectedTabName by rememberSaveable { mutableStateOf(initialTab.name) }
-    val selectedTab = MyPageTab.valueOf(selectedTabName)
+    val selectedTab = restoredMyPageTab(selectedTabName)
 
     Column(
         modifier = modifier.fillMaxSize().background(Color.White)
@@ -109,22 +126,39 @@ private fun MyPageContent(
             .testTag("my_page_screen"),
     ) {
         MyAppBar(onLogoutClick, onMyCommentsClick, onLikedClick, onNotInterestedClick)
+        val emptyText = when (selectedTab) {
+            MyPageTab.Wishes -> "No wishes".takeIf { data.wishes.isEmpty() }
+            MyPageTab.Votes -> "No votes".takeIf { data.votes.isEmpty() }
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            var headerHeightPx by remember { mutableIntStateOf(0) }
+            val emptyHeight = (maxHeight - with(LocalDensity.current) { headerHeightPx.toDp() }).coerceAtLeast(64.dp)
         Column(
-            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp).testTag("my_page_content"),
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight).padding(horizontal = 16.dp).testTag("my_page_content"),
         ) {
+            Column(Modifier.fillMaxWidth().onSizeChanged { headerHeightPx = it.height }) {
             Spacer(Modifier.height(8.dp))
             MyProfile(data.profile)
             Spacer(Modifier.height(12.dp))
             MyStats(data, onFollowersClick, onFollowingClick)
             Spacer(Modifier.height(12.dp))
-            MyPointShortcut(data.balance, onPointsClick)
+            MyPointShortcut(data.balance, onPointsClick, showUnavailableActions || onPointsClick != null)
             Spacer(Modifier.height(12.dp))
             MyTabs(selectedTab, onSelect = { selectedTabName = it.name })
             Spacer(Modifier.height(12.dp))
-            if (selectedTab == MyPageTab.Wishes) {
+            }
+            if (emptyText != null) {
+                Box(Modifier.fillMaxWidth().height(emptyHeight)
+                    .testTag("my_empty_region"), contentAlignment = Alignment.Center) {
+                    Text(emptyText, color = Secondary, style = EmptyMessageStyle, textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(16.dp).testTag("my_empty_message"))
+                }
+            } else if (selectedTab == MyPageTab.Wishes) {
                 data.wishes.forEachIndexed { index, wish ->
                     MyPageWishRow(wish,
+                        showReview = showUnavailableActions || onReviewClick != null,
+                        onDeleteClick = onDeleteWishClick?.let { callback -> { callback(wish.id) } },
                         onReviewClick = onReviewClick?.let { callback -> { callback(wish.id) } },
                         onWishClick = onWishClick?.let { callback -> { callback(wish.feedWishId) } })
                     if (index < data.wishes.lastIndex) Spacer(Modifier.height(12.dp))
@@ -132,18 +166,19 @@ private fun MyPageContent(
             } else {
                 data.votes.forEachIndexed { index, vote ->
                     MyPageVoteRow(vote,
-                        onWishClick?.let { callback -> { callback(vote.feedWishId) } })
+                        onWishClick?.takeIf { vote.isAccessible }?.let { callback -> { callback(vote.feedWishId) } })
                     if (index < data.votes.lastIndex) Spacer(Modifier.height(12.dp))
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            if (emptyText == null) Spacer(Modifier.height(12.dp))
+        }
         }
         if (showBottomNavigation) MyBottomNavigation()
     }
 }
 
 @Composable
-private fun MyAppBar(
+internal fun MyAppBar(
     onLogoutClick: (() -> Unit)?,
     onMyCommentsClick: (() -> Unit)?,
     onLikedClick: (() -> Unit)?,
@@ -204,7 +239,13 @@ private fun MyProfile(profile: MyPageProfile) {
                 .testTag("my_profile_avatar"),
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(Modifier.size(40.dp)) {
+            var imageFailed by remember(profile.profileImageUrl) { mutableStateOf(false) }
+            if (!profile.profileImageUrl.isNullOrBlank() && !imageFailed) {
+                coil3.compose.AsyncImage(model = profile.profileImageUrl, contentDescription = "Profile photo",
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().clip(CircleShape).testTag("my_profile_image"),
+                    onError = { imageFailed = true })
+            } else Canvas(Modifier.size(40.dp).testTag("my_profile_placeholder")) {
                 drawCircle(Muted, radius = size.width * .14f,
                     center = Offset(size.width * .5f, size.height * .32f))
                 drawArc(Muted, startAngle = 180f, sweepAngle = 180f, useCenter = true,
@@ -215,7 +256,6 @@ private fun MyProfile(profile: MyPageProfile) {
         Spacer(Modifier.width(14.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(profile.nickname, color = Primary, style = myStyle(18, FontWeight.Bold))
-            Text(profile.bio, color = Muted, style = myStyle(12, FontWeight.Normal))
         }
     }
 }
@@ -253,7 +293,7 @@ private fun MyStat(count: Int, label: String, modifier: Modifier, tag: String,
 }
 
 @Composable
-private fun MyPointShortcut(balance: String, onPointsClick: (() -> Unit)?) {
+private fun MyPointShortcut(balance: String, onPointsClick: (() -> Unit)?, showHistory: Boolean) {
     Row(
         modifier = Modifier.fillMaxWidth().height(65.dp)
             .background(BalanceCardBackground, RoundedCornerShape(12.dp))
@@ -268,7 +308,7 @@ private fun MyPointShortcut(balance: String, onPointsClick: (() -> Unit)?) {
                 modifier = Modifier.testTag("my_balance"))
         }
         Spacer(Modifier.weight(1f))
-        Text("History >", color = Primary, style = myStyle(12, FontWeight.Medium),
+        if (showHistory) Text("History >", color = Primary, style = myStyle(12, FontWeight.Medium),
             modifier = Modifier.testTag("my_history"))
     }
 }
@@ -286,7 +326,7 @@ private fun MyTabs(selected: MyPageTab, onSelect: (MyPageTab) -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (tab == MyPageTab.Wishes) "My wishes" else "My votes",
+                    tab.label,
                     color = if (isSelected) Primary else Muted,
                     style = myStyle(14, if (isSelected) FontWeight.Bold else FontWeight.Normal),
                 )
@@ -308,7 +348,7 @@ private fun MyPageVoteRow(vote: MyPageVote, onWishClick: (() -> Unit)? = null) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(vote.name, color = Primary, style = myStyle(14, FontWeight.Bold),
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text("My vote: ${vote.choice.name}", color = Secondary,
+            Text("My vote: ${vote.choice.name}" + if (vote.isAccessible) "" else " · Locked", color = Secondary,
                 style = myStyle(12, FontWeight.Normal))
         }
     }
@@ -331,7 +371,7 @@ private fun MyBottomNavigation() {
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 BottomIcon(item, color)
-                Text(item.name, color = color,
+                Text(if (item == BottomItem.Friends) "People" else item.name, color = color,
                     style = myStyle(11, if (active) FontWeight.SemiBold else FontWeight.Normal))
             }
         }

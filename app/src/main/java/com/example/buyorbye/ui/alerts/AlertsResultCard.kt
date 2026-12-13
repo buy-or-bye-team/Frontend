@@ -42,10 +42,10 @@ internal fun AlertsResultCard(detail: AlertResultDetail, alertId: String) {
         Text(if (detail.bought) "Bought it" else "Didn't buy",
             color = if (detail.bought) Pink else Primary,
             style = resultStyle(13, FontWeight.Bold))
-        detail.rating?.let { rating ->
+        detail.displayRating?.let { rating ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    (1..5).joinToString(" ") { if (it <= rating) "★" else "☆" },
+                    (1..5).joinToString(" ") { if (it <= rating.toDouble()) "★" else "☆" },
                     color = Gold,
                     style = resultStyle(13, FontWeight.Normal),
                     modifier = Modifier.testTag("alert_rating_stars_$alertId"),
@@ -53,8 +53,8 @@ internal fun AlertsResultCard(detail: AlertResultDetail, alertId: String) {
                 Text("$rating/5", color = Secondary, style = resultStyle(12, FontWeight.Normal))
             }
         }
-        Text("\"${detail.review}\"", color = Body, style = resultStyle(12, FontWeight.Normal))
-        Text(
+        if (detail.review.isNotBlank()) Text("\"${detail.review}\"", color = Body, style = resultStyle(12, FontWeight.Normal))
+        if (detail.voteMatch.isNotBlank()) Text(
             detail.voteMatch,
             color = if (detail.isVoteMatch) MatchText else UnmatchText,
             style = resultStyle(11, FontWeight.Normal),

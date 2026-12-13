@@ -39,10 +39,10 @@ class FeedRepositoryTest {
         assertEquals(referenceTime.plus(Duration.ofHours(12)), headphones.endsAt)
         assertEquals("AirPods Pro (2nd gen)", airPods.title)
         assertEquals(24_900L, airPods.priceMinorUnits)
-        assertEquals(12, airPods.commentCount)
+        assertEquals(2, airPods.commentCount)
         assertEquals("Budget robot vacuum", vacuum.title)
         assertEquals(19_900L, vacuum.priceMinorUnits)
-        assertEquals(8, vacuum.commentCount)
+        assertEquals(0, vacuum.commentCount)
         assertEquals("alex", keyboard.authorNickname)
         assertEquals("mina", airPods.authorUserId)
         assertEquals("mock-user-alex", keyboard.authorUserId)
@@ -52,13 +52,13 @@ class FeedRepositoryTest {
         assertEquals(WishCategory.Electronics, keyboard.category)
         assertEquals("Mechanical keyboard", keyboard.title)
         assertEquals(8_900L, keyboard.priceMinorUnits)
-        assertEquals(6, keyboard.commentCount)
+        assertEquals(0, keyboard.commentCount)
         assertEquals("sara", headphones.authorNickname)
         assertEquals(FeedScope.Friends, headphones.scope)
         assertEquals(WishCategory.Electronics, headphones.category)
         assertEquals("Wireless headphones", headphones.title)
         assertEquals(12_900L, headphones.priceMinorUnits)
-        assertEquals(9, headphones.commentCount)
+        assertEquals(0, headphones.commentCount)
         assertEquals(WishCardVariant.AccentContrast, keyboard.cardVariant)
         assertEquals(WishCardVariant.SoftDualTone, headphones.cardVariant)
     }
@@ -231,17 +231,17 @@ class FeedRepositoryTest {
 
         val afterComment = repository.incrementCommentCount(MockFeedRepository.AIRPODS_ID)
         assertEquals(
-            13,
+            3,
             afterComment.first { it.id == MockFeedRepository.AIRPODS_ID }.commentCount,
         )
         assertEquals(
-            6,
+            0,
             afterComment.first { it.id == MockFeedRepository.MECHANICAL_KEYBOARD_ID }.commentCount,
         )
 
         val afterVote = repository.vote(MockFeedRepository.AIRPODS_ID, VoteChoice.Bye)
         assertEquals(
-            13,
+            3,
             afterVote.first { it.id == MockFeedRepository.AIRPODS_ID }.commentCount,
         )
     }

@@ -33,7 +33,7 @@ fun HomeFlow(
     homeListState: LazyListState = rememberLazyListState(),
     onAuthorClick: (String) -> Unit = {},
     onHomeRootChanged: (Boolean) -> Unit = {},
-    followState: FollowState = rememberFollowState(FriendsMockData.users.filter { it.initiallyFollowing }.map { it.id }.toSet()),
+    followState: FollowState = rememberFollowState(FriendsMockData.initialFollowingIds),
     wishInteractions: WishInteractionState = remember { WishInteractionState() },
     onReportFeedback: (String) -> Unit = {},
     onDetailBack: (() -> Unit)? = null,
@@ -41,8 +41,13 @@ fun HomeFlow(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedWishId by rememberSaveable { mutableStateOf(initialSelectedWishId) }
     var isCreatingWish by rememberSaveable { mutableStateOf(false) }
+    val viewerFeed = uiState.copy(followingIds = followState.followingIds)
+    androidx.compose.runtime.SideEffect { viewModel.updateFollowing(followState.followingIds) }
+    LaunchedEffect(viewModel) {
+        while (true) { viewModel.updateClock(); kotlinx.coroutines.delay(60_000) }
+    }
     val selectedWish = selectedWishId?.let { wishId ->
-        uiState.allWishes.firstOrNull { wish -> wish.id == wishId }
+        uiState.allWishes.firstOrNull { wish -> wish.id == wishId && viewerFeed.canRead(wish) }
     }
     SideEffect { onHomeRootChanged(!isCreatingWish && selectedWishId == null) }
 
@@ -53,6 +58,7 @@ fun HomeFlow(
         NewWishRoute(
             onBack = { isCreatingWish = false },
             onCreateWish = viewModel::onWishCreate,
+            pointBalance = uiState.pointBalance,
             onWishCreated = { wishId ->
                 selectedWishId = wishId
                 isCreatingWish = false
@@ -75,6 +81,16 @@ fun HomeFlow(
             ),
             onBack = onBack,
             onVote = { choice -> viewModel.onVote(wishId, choice) },
+            onWishAuthorClick = { authorId ->
+                val current = viewModel.uiState.value
+                if (current.allWishes.any { it.id == wishId && it.authorUserId == authorId && current.canRead(it) })
+                    onAuthorClick(authorId)
+            },
+            onCommentAuthorClick = { authorId ->
+                val current = viewModel.uiState.value
+                if (current.allWishes.any { it.id == wishId && current.canRead(it) } &&
+                    current.visibleCommentsByWishId[wishId].orEmpty().any { it.authorUserId == authorId }) onAuthorClick(authorId)
+            },
             onSubmitComment = { draft -> viewModel.onCommentSubmit(wishId, draft) },
             onEditComment = { commentId, content ->
                 viewModel.onCommentEdit(wishId, commentId, content)

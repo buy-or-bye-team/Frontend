@@ -8,6 +8,8 @@ enum class FeedScope {
     Friends,
 }
 
+enum class PurchaseStatus { Voting, Bought, NotBought }
+
 enum class WishCategory {
     Electronics,
     Beauty,
@@ -67,6 +69,9 @@ data class Wish(
     val localVote: VoteChoice? = null,
     /** Stable mock identity, independent of the Wish id and display nickname. */
     val authorUserId: String? = null,
+    val purchaseStatus: PurchaseStatus = PurchaseStatus.Voting,
+    val isAccessible: Boolean = true,
+    val isLikedByCurrentUser: Boolean = false,
 ) {
     init {
         require(id.isNotBlank()) { "Wish id must not be blank" }
@@ -76,6 +81,9 @@ data class Wish(
         require(photoUriStrings.size <= 5) { "A Wish can contain at most five photos" }
         require(photoUriStrings.none { it.isBlank() }) { "Photo URI must not be blank" }
     }
+
+    fun openForVoting(now: Instant): Boolean = purchaseStatus == PurchaseStatus.Voting &&
+        (endsAt == null || now < endsAt)
 
     val totalVotes: Long get() = buyVotes.toLong() + byeVotes.toLong()
 }

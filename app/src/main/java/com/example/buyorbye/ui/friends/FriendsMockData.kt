@@ -5,10 +5,12 @@ data class FriendUser(
     val nickname: String,
     val followsMe: Boolean,
     val initiallyFollowing: Boolean,
-    val wishesCount: Int,
+    val wishesCount: Int?,
 )
 
 object FriendsMockData {
+    val initialFollowingIds: Set<String> get() = users.filter { it.initiallyFollowing }.map { it.id }.toSet()
+
     val users = listOf(
         FriendUser("mina", "@mina", followsMe = true, initiallyFollowing = true, wishesCount = 0),
         FriendUser("joon", "@joon", followsMe = true, initiallyFollowing = true, wishesCount = 0),

@@ -121,6 +121,7 @@ fun LoginRoute(
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         LoginScreen(
+            showGoogleLogin = androidx.compose.ui.res.booleanResource(R.bool.google_login_visible),
             uiState = uiState,
             onEmailChange = viewModel::onEmailChange,
             onPasswordChange = viewModel::onPasswordChange,
@@ -146,6 +147,7 @@ fun LoginScreen(
     onSignUpClick: () -> Unit,
     onGoogleLoginClick: () -> Unit,
     modifier: Modifier = Modifier,
+    showGoogleLogin: Boolean = true,
 ) {
     val focusManager = LocalFocusManager.current
     val passwordFocusRequester = remember { FocusRequester() }
@@ -222,10 +224,12 @@ fun LoginScreen(
 
             SignUpPrompt(onSignUpClick = onSignUpClick)
 
-            GoogleLoginButton(
-                enabled = !uiState.isLoading,
-                onClick = onGoogleLoginClick,
-            )
+            if (showGoogleLogin) {
+                GoogleLoginButton(
+                    enabled = !uiState.isLoading,
+                    onClick = onGoogleLoginClick,
+                )
+            }
         }
     }
 }

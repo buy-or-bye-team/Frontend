@@ -20,7 +20,7 @@ sealed interface SignUpResult {
 interface SignUpRepository {
     suspend fun checkNickname(nickname: String): NicknameAvailabilityResult
 
-    suspend fun signUp(nickname: String, email: String, password: String): SignUpResult
+    suspend fun signUp(nickname: String, email: String, password: String, profileImageUri: android.net.Uri? = null): SignUpResult
 }
 
 class MockSignUpRepository(
@@ -55,6 +55,7 @@ class MockSignUpRepository(
         nickname: String,
         email: String,
         password: String,
+        profileImageUri: android.net.Uri?,
     ): SignUpResult {
         delay(delayMillis)
 

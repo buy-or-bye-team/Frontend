@@ -5,6 +5,7 @@ data class UserProfileWishUiData(
     val name: String,
     val summary: String,
     val isVoted: Boolean,
+    val feedWishId: String? = null,
 )
 
 data class UserProfileReviewUiData(
@@ -24,4 +25,5 @@ data class UserProfileUiData(
     val followingCount: Int,
     val wishes: List<UserProfileWishUiData>,
     val reviews: List<UserProfileReviewUiData>,
+    val profileImageUrl: String? = null,
 )

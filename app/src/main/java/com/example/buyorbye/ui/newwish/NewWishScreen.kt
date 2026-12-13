@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -109,6 +111,7 @@ fun NewWishRoute(
     viewModel: NewWishViewModel = viewModel(factory = NewWishViewModel.Factory),
     clock: Clock = Clock.systemDefaultZone(),
     zoneId: ZoneId = ZoneId.systemDefault(),
+    pointBalance: Int = 200,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -173,6 +176,7 @@ fun NewWishRoute(
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { innerPadding ->
             NewWishScreen(
+                pointMessage = "Balance ${pointBalance}P → ${pointBalance - 30}P · Posting costs 30P",
                 uiState = uiState,
                 onBack = ::requestFormBack,
                 onAddPhotos = {
@@ -209,7 +213,7 @@ fun NewWishRoute(
 }
 
 @Composable
-private fun NewWishDiscardDialog(
+internal fun NewWishDiscardDialog(
     onCancel: () -> Unit,
     onDiscard: () -> Unit,
 ) {
@@ -242,6 +246,8 @@ fun NewWishScreen(
     onSetEndTimeSelected: () -> Unit,
     onPostWish: () -> Unit,
     modifier: Modifier = Modifier,
+    pointMessage: String? = null,
+    submissionMessage: String? = null,
 ) {
     val productFocus = remember { FocusRequester() }
     val priceFocus = remember { FocusRequester() }
@@ -331,8 +337,8 @@ fun NewWishScreen(
 
             FieldLabel(stringResource(R.string.new_wish_visibility))
             SegmentedRow(
-                firstText = stringResource(R.string.scope_public),
-                secondText = stringResource(R.string.new_wish_friends_only),
+                firstText = stringResource(R.string.visibility_everyone),
+                secondText = stringResource(R.string.visibility_followers),
                 firstSelected = uiState.visibility == FeedScope.Public,
                 enabled = !uiState.isSubmitting,
                 onFirst = { onVisibilitySelected(FeedScope.Public) },
@@ -373,7 +379,7 @@ fun NewWishScreen(
                     style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp),
                 )
                 Text(
-                    stringResource(R.string.new_wish_points_balance),
+                    pointMessage ?: stringResource(R.string.new_wish_points_balance),
                     color = NewWishSecondary,
                     style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp),
                 )
@@ -393,6 +399,11 @@ fun NewWishScreen(
                     stringResource(R.string.new_wish_post),
                     style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp),
                 )
+            }
+            if (submissionMessage != null) {
+                Text(submissionMessage, color = NewWishSecondary,
+                    style = TextStyle(fontFamily = Inter, fontSize = 13.sp, lineHeight = 18.sp),
+                    modifier = Modifier.testTag("new_wish_submission_status"))
             }
         }
     }
@@ -472,53 +483,56 @@ private fun PhotoSection(
             }
         }
     } else {
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            photoUris.forEachIndexed { index, uri ->
-                Box(Modifier.size(76.dp)) {
-                    AsyncImage(
-                        model = uri,
-                        contentDescription = stringResource(R.string.new_wish_photo_description, index + 1),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .size(28.dp)
-                            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
-                            .clickable(enabled = enabled) { onRemovePhoto(uri) }
-                            .semantics {
-                                role = Role.Button
-                                contentDescription = "Remove photo ${index + 1}"
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("×", color = Color.White, fontSize = 18.sp, textAlign = TextAlign.Center)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val availableWidth = maxWidth
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()).widthIn(min = availableWidth)
+                    .testTag("new_wish_photo_strip"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                photoUris.forEachIndexed { index, uri ->
+                    Box(Modifier.size(76.dp)) {
+                        AsyncImage(
+                            model = uri,
+                            contentDescription = stringResource(R.string.new_wish_photo_description, index + 1),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(28.dp)
+                                .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
+                                .clickable(enabled = enabled) { onRemovePhoto(uri) }
+                                .semantics {
+                                    role = Role.Button
+                                    contentDescription = "Remove photo ${index + 1}"
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("×", color = Color.White, fontSize = 18.sp, textAlign = TextAlign.Center)
+                        }
                     }
                 }
-            }
-            if (photoUris.size < 5) {
-                Box(
-                    modifier = Modifier
-                        .size(76.dp)
-                        .border(1.dp, NewWishPhotoBorder, RoundedCornerShape(10.dp))
-                        .clickable(enabled = enabled, role = Role.Button, onClick = onAddPhotos),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "+",
-                        color = NewWishText,
-                        style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 24.sp),
-                    )
+                if (photoUris.size < 5) {
+                    Box(
+                        modifier = Modifier
+                            .size(76.dp)
+                            .border(1.dp, NewWishPhotoBorder, RoundedCornerShape(10.dp))
+                            .clickable(enabled = enabled, role = Role.Button, onClick = onAddPhotos),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "+",
+                            color = NewWishText,
+                            style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 24.sp),
+                        )
+                    }
                 }
             }
         }
     }
 }
-
 @Composable
 private fun LabeledInput(
     label: String,
