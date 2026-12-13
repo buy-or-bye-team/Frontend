@@ -1,3 +1,4 @@
+
 # Buy or Bye — Frontend (Android)
 
 > 살까, 말까? 고민되는 물건을 올리면 다른 사람들이 **투표와 댓글로 구매 결정을 도와주는** 소셜 앱
@@ -39,18 +40,36 @@
 
 ---
 
-
 ## 실행 방법
 
-1. Android Studio (AGP 9.2 이상 지원 버전)에서 프로젝트를 엽니다.
-2. Gradle Sync 후 에뮬레이터 또는 실기기(Android 8.0, API 26 이상)에서 `app`을 실행합니다.
+### 1. 최종 APK 설치 (권장)
+
+- [BuyOrBye.apk 다운로드](https://github.com/buy-or-bye-team/Frontend/releases/download/v1.0.0/BuyOrBye.apk)
+- [Release v1.0.0](https://github.com/buy-or-bye-team/Frontend/releases/tag/v1.0.0)
+
+Android 8.0(API 26) 이상의 기기에 APK를 다운로드하여 설치합니다.
+필요한 경우 APK를 다운로드한 앱의 '알 수 없는 앱 설치' 권한을 허용합니다.
+
+해당 APK는 실제 Firebase 서버와 연동된 최종 제출 버전이며, 별도의 개발 환경이나 Firebase 설정 없이 실행할 수 있습니다.
+
+### 2. Source Code 빌드
+
+1. Android Studio (AGP 9.2 이상 지원 버전), JDK 21, Android SDK 37 환경을 준비합니다.
+2. Android Studio에서 프로젝트를 엽니다.
+3. 프로젝트에 해당하는 Firebase 설정 파일(`google-services.json`)을 별도로 준비하여 `app/` 디렉터리에 배치합니다.
+4. Gradle Sync 후 다음 명령어로 Firebase 버전의 APK를 빌드합니다.
 
 ```bash
-./gradlew assembleDebug
+./gradlew assembleDemo
 ```
 
-> `main` 브랜치는 Mock Repository로 동작하므로 Firebase 설정 없이 실행됩니다.
-> Firebase와 연결된 버전은 Backend 저장소의 `BACKEND_INTEGRATION_GUIDE.md`를 참고하세요.
+| Build Type | 기본 실행 Mode | 용도 |
+|---|---|---|
+| Debug (`assembleDebug`) | Mock | 개발 및 테스트 |
+| Demo (`assembleDemo`) | Firebase | 실제 서버 연동 및 최종 제출 |
+
+> `main` 브랜치에는 최종 Firebase 통합 소스코드가 반영되어 있습니다.
+> Firebase 연동에 대한 자세한 내용은 Backend 저장소의 [BACKEND_INTEGRATION_GUIDE.md](https://github.com/buy-or-bye-team/Backend/blob/main/BACKEND_INTEGRATION_GUIDE.md)를 참고하세요.
 
 ---
 
@@ -63,9 +82,8 @@
 
 - 단위 테스트: 로그인·회원가입 검증, 위시 작성 검증, 마감 시간 계산, 홈 피드 ViewModel, 팔로우 상태 등
 - UI 테스트: 로그인, 회원가입, 홈 피드, 위시 작성, 상세, 알림, 마이페이지, 내비게이션 흐름
-- 통합 테스트 결과: **490 JVM tests passed**, 주요 기능 회귀 테스트와 실기기 UAT 진행
+- 통합 개발 단계 검증 결과: **490 JVM tests passed**, 이후 주요 기능 회귀 테스트와 실기기 UAT 진행
 
 ---
-
 
 - 폰트: Inter, Noto Sans KR — SIL Open Font License (`app/src/main/assets/licenses/`)
